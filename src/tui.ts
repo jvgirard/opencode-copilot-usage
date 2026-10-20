@@ -1,5 +1,5 @@
 import { Plugin } from "@opencode/plugin/tui";
-import { fetchCopilotUsage, formatUsage, getRefreshToken, markTuiSession } from "./usage.js";
+import { fetchCopilotUsage, formatUsage, formatUsageLine, getRefreshToken, markTuiSession } from "./usage.js";
 
 interface AssistantInfo {
   role?: string;
@@ -28,6 +28,22 @@ export default Plugin.define({
     const inFlight = new Set<string>();
     const recentlyTriggered = new Map<string, number>();
 
+    const [footerState, setFooterState] = context.storage.memory("copilot-usage-footer", {
+      initial: { line: "" },
+    });
+    let stopFooter: () => void = () => {};
+    try {
+      const mod = await import(new URL("../src/footer.tsx", import.meta.url).href);
+      stopFooter = mod.registerFooter(context, footerState);
+    } catch (error) {
+      console.error("[copilot-usage] Footer indicator unavailable:", error);
+    }
+    const updateFooter = (usage: Parameters<typeof formatUsageLine>[0]) =>
+      setFooterState((draft) => {
+        draft.line = formatUsageLine(usage);
+      });
+    if (token) void fetchCopilotUsage(token).then((usage) => usage && updateFooter(usage));
+
     const showUsage = async () => {
       if (!token) {
         if (!authWarningShown) {
@@ -53,6 +69,7 @@ export default Plugin.define({
         return;
       }
 
+      updateFooter(usage);
       const { percentage } = usage;
       const variant = percentage >= 90 ? "error" : percentage >= 75 ? "warning" : "info";
       context.ui.toast.show({
@@ -119,6 +136,7 @@ export default Plugin.define({
 
     return () => {
       clearInterval(timer);
+      stopFooter();
       stopStatus();
       stopIdle();
     };

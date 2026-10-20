@@ -29,6 +29,7 @@
   },
   "files": [
     "dist",
+    "src/footer.tsx",
     "README.md",
     "LICENSE"
   ],
