@@ -1,5 +1,5 @@
 import { Plugin } from "@opencode/plugin";
-import { fetchCopilotUsage, formatUsage, getRefreshToken } from "./usage.js";
+import { fetchCopilotUsage, formatUsage, getRefreshToken, isTuiSession } from "./usage.js";
 
 const TOOL_NAME = "copilot_usage";
 
@@ -20,7 +20,10 @@ export default Plugin.define({
         description:
           "Show the user's GitHub Copilot premium requests quota (used, total and remaining). Takes no arguments.",
         input: { type: "object", properties: {}, additionalProperties: false },
-        async execute() {
+        async execute(_input, { sessionID }) {
+          if (await isTuiSession(sessionID)) {
+            return { content: "Not available in the TUI: usage is shown as a toast there." };
+          }
           return { content: await usageReport() };
         },
       });
@@ -31,6 +34,7 @@ export default Plugin.define({
         name: "copilot-usage",
         description: "Show GitHub Copilot premium requests usage",
         async execute({ sessionID, delivery }) {
+          if (await isTuiSession(sessionID)) return;
           await context.session.prompt({
             sessionID,
             delivery,

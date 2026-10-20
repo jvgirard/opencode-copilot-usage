@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -74,4 +74,25 @@ export function displayNumber(value: number): string {
 export function formatUsage(usage: CopilotUsage): string {
   const { used, quota, remaining, percentage } = usage;
   return `${progressBar(used, quota)} ${displayNumber(percentage)}%\n${displayNumber(used)}/${quota} • ${displayNumber(remaining)} left`;
+}
+
+const TUI_DIR = join(homedir(), ".local", "state", "opencode-copilot-usage", "tui-sessions");
+const TUI_TTL_MS = 30_000;
+
+export async function markTuiSession(sessionID: string): Promise<void> {
+  try {
+    await mkdir(TUI_DIR, { recursive: true });
+    await writeFile(join(TUI_DIR, sessionID), String(Date.now()));
+  } catch {
+    // best effort
+  }
+}
+
+export async function isTuiSession(sessionID: string): Promise<boolean> {
+  try {
+    const info = await stat(join(TUI_DIR, sessionID));
+    return Date.now() - info.mtimeMs < TUI_TTL_MS;
+  } catch {
+    return false;
+  }
 }

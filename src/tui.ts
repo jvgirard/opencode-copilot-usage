@@ -1,5 +1,5 @@
 import { Plugin } from "@opencode/plugin/tui";
-import { fetchCopilotUsage, formatUsage, getRefreshToken } from "./usage.js";
+import { fetchCopilotUsage, formatUsage, getRefreshToken, markTuiSession } from "./usage.js";
 
 interface AssistantInfo {
   role?: string;
@@ -63,7 +63,19 @@ export default Plugin.define({
       });
     };
 
+    const currentSessionID = (): string | null => {
+      const route = context.ui.router.current() as { type?: string; sessionID?: string };
+      return route.type === "session" && route.sessionID ? route.sessionID : null;
+    };
+    const heartbeat = () => {
+      const id = currentSessionID();
+      if (id) void markTuiSession(id);
+    };
+    heartbeat();
+    const timer = setInterval(heartbeat, 10_000);
+
     const checkSession = async (sessionID: string) => {
+      if (sessionID !== currentSessionID()) return;
       const now = Date.now();
       if (inFlight.has(sessionID) || now - (recentlyTriggered.get(sessionID) ?? 0) < 1000) return;
       inFlight.add(sessionID);
@@ -106,6 +118,7 @@ export default Plugin.define({
     }));
 
     return () => {
+      clearInterval(timer);
       stopStatus();
       stopIdle();
     };
