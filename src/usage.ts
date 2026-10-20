@@ -96,3 +96,7 @@ export async function isTuiSession(sessionID: string): Promise<boolean> {
     return false;
   }
 }
+
+export function formatUsageLine(usage: CopilotUsage): string {
+  return `Copilot ${displayNumber(usage.percentage)}% • ${displayNumber(usage.used)}/${usage.quota} • ${displayNumber(usage.remaining)} left`;
+}
