@@ -31,8 +31,8 @@ export default Plugin.define({
 
     await context.command.transform((editor) => {
       editor.add({
-        name: "copilot-usage",
-        description: "Show GitHub Copilot premium requests usage",
+        name: "copilot-usage-chat",
+        description: "Desktop: post GitHub Copilot premium requests usage in the chat",
         async execute({ sessionID, delivery }) {
           if (await isTuiSession(sessionID)) return;
           await context.session.prompt({

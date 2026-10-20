@@ -106,10 +106,10 @@ export default Plugin.define({
       commands: [
         {
           id: "opencode-copilot-usage-toast.show",
-          title: "Show GitHub Copilot usage",
+          title: "TUI: show GitHub Copilot usage as a toast",
           group: "Copilot",
           palette: true,
-          slash: { name: "copilot-usage" },
+          slash: { name: "copilot-usage-toast" },
           enabled: () => true,
           run: () => showUsage(),
         },

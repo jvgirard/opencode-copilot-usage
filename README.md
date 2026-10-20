@@ -2,7 +2,7 @@
 
 A private, standalone derivative of [fgonzalezurriola/opencode-copilot-usage](https://github.com/fgonzalezurriola/opencode-copilot-usage), updated for OpenCode V2. GitHub does not allow a private fork of a public repository, so this repository is a private copy rather than a fork-network member.
 
-It shows GitHub Copilot premium-request usage after a Copilot session and provides an on-demand `/copilot-usage` command in OpenCode's terminal UI. Tested against OpenCode `v2.1.1`.
+It shows GitHub Copilot premium-request usage after a Copilot session and provides an on-demand `/copilot-usage-chat` command (the TUI uses `/copilot-usage-toast`) in OpenCode's terminal UI. Tested against OpenCode `v2.1.1`.
 
 ## Install from this private repository
 
@@ -30,7 +30,7 @@ Restart OpenCode after changing the configuration. In the terminal UI, run `/cop
 
 ## Desktop app
 
-The desktop app has no TUI toasts, so the server entrypoint registers a `copilot_usage` tool and a `/copilot-usage` command. The result is shown in the chat. Running the command uses one model request, because the model calls the tool.
+The desktop app has no TUI toasts, so the server entrypoint registers a `copilot_usage` tool and a `/copilot-usage-chat` command (the TUI uses `/copilot-usage-toast`). The result is shown in the chat. Running the command uses one model request, because the model calls the tool.
 
 ## How it works
 
@@ -41,7 +41,7 @@ The desktop app has no TUI toasts, so the server entrypoint registers a `copilot
 ## Requirements
 
 - OpenCode V2, authenticated with GitHub Copilot.
-- The toast and `/copilot-usage` command run in the OpenCode terminal UI (TUI).
+- The toast and `/copilot-usage-chat` command (the TUI uses `/copilot-usage-toast`) run in the OpenCode terminal UI (TUI).
 
 ## Troubleshooting
 
