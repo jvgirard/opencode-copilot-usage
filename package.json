@@ -22,10 +22,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/fgonzalezurriola/opencode-copilot-usage.git"
+    "url": "git+https://github.com/jvgirard/opencode-copilot-usage.git"
   },
   "bugs": {
-    "url": "https://github.com/fgonzalezurriola/opencode-copilot-usage/issues"
+    "url": "https://github.com/jvgirard/opencode-copilot-usage/issues"
   },
   "files": [
     "dist",
@@ -33,7 +33,20 @@
     "LICENSE"
   ],
   "devDependencies": {
-    "typescript": "^5.3.3",
-    "@types/node": "^20.10.6"
+    "@types/node": "^20.10.6",
+    "typescript": "^5.3.3"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./tui": {
+      "types": "./dist/tui.d.ts",
+      "default": "./dist/tui.js"
+    }
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.1.1"
   }
 }
