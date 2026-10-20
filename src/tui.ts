@@ -1,25 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { Plugin } from "@opencode/plugin/tui";
-
-interface QuotaSnapshot {
-  entitlement: number;
-  remaining: number;
-  unlimited: boolean;
-}
-
-interface CopilotUserResponse {
-  quota_snapshots?: {
-    premium_interactions?: QuotaSnapshot;
-  };
-}
-
-interface OpenCodeAuth {
-  "github-copilot"?: {
-    refresh?: string;
-  };
-}
+import { fetchCopilotUsage, formatUsage, getRefreshToken } from "./usage.js";
 
 interface AssistantInfo {
   role?: string;
@@ -27,17 +7,6 @@ interface AssistantInfo {
 }
 
 const GITHUB_COPILOT_PREFIX = "github-copilot";
-
-async function getRefreshToken(): Promise<string | null> {
-  try {
-    const authPath = join(homedir(), ".local", "share", "opencode", "auth.json");
-    const content = await readFile(authPath, "utf8");
-    const auth = JSON.parse(content) as OpenCodeAuth;
-    return auth["github-copilot"]?.refresh ?? null;
-  } catch {
-    return null;
-  }
-}
 
 function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -49,42 +18,6 @@ function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
     if (info.role === "assistant" && typeof info.providerID === "string") return info;
   }
   return null;
-}
-
-async function fetchCopilotUsage(token: string) {
-  try {
-    const response = await fetch("https://api.github.com/copilot_internal/user", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-    });
-
-    if (!response.ok) return null;
-
-    const data = (await response.json()) as CopilotUserResponse;
-    const premium = data.quota_snapshots?.premium_interactions;
-    if (!premium || premium.unlimited || premium.entitlement <= 0) return null;
-
-    return {
-      used: premium.entitlement - premium.remaining,
-      quota: premium.entitlement,
-      remaining: premium.remaining,
-    };
-  } catch (error) {
-    console.error("[copilot-usage] Failed to fetch usage:", error);
-    return null;
-  }
-}
-
-function progressBar(used: number, total: number, width = 20): string {
-  const percentage = Math.max(0, Math.min(100, Math.round((used / total) * 100)));
-  const filled = Math.round((percentage / 100) * width);
-  return `${"█".repeat(filled)}${"░".repeat(width - filled)}`;
-}
-
-function displayNumber(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
 export default Plugin.define({
@@ -120,12 +53,11 @@ export default Plugin.define({
         return;
       }
 
-      const { used, quota, remaining } = usage;
-      const percentage = (used / quota) * 100;
+      const { percentage } = usage;
       const variant = percentage >= 90 ? "error" : percentage >= 75 ? "warning" : "info";
       context.ui.toast.show({
         title: "Copilot Premium Requests",
-        message: `${progressBar(used, quota)} ${displayNumber(percentage)}%\n${displayNumber(used)}/${quota} • ${displayNumber(remaining)} left`,
+        message: formatUsage(usage),
         variant,
         duration: 8000,
       });

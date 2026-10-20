@@ -28,6 +28,10 @@ Add the absolute path to the clone to the `plugins` array in `opencode.json` or 
 
 Restart OpenCode after changing the configuration. In the terminal UI, run `/copilot-usage` to request usage immediately. Automatic toasts appear when a session using the `github-copilot` provider becomes idle.
 
+## Desktop app
+
+The desktop app has no TUI toasts, so the server entrypoint registers a `copilot_usage` tool and a `/copilot-usage` command. The result is shown in the chat. Running the command uses one model request, because the model calls the tool.
+
 ## How it works
 
 - Reads the GitHub Copilot refresh token from OpenCode's local `auth.json`.
