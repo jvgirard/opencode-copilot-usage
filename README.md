@@ -30,7 +30,7 @@ Restart OpenCode after changing the configuration. In the terminal UI, run `/cop
 
 ## Desktop app
 
-The desktop app has no TUI toasts, so the server entrypoint registers a `copilot_usage` tool and a `/copilot-usage-chat` command (the TUI uses `/copilot-usage-toast`). The result is shown in the chat. Running the command uses one model request, because the model calls the tool.
+The desktop app has no TUI toasts, so the server entrypoint registers a `/copilot-usage-chat` command (the TUI uses `/copilot-usage-toast`). The result is shown in the chat. It posts a synthetic message with `resume: false`, so no model request is made.
 
 ## How it works
 
