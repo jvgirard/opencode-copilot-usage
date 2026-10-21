@@ -1,12 +1,40 @@
 // Loaded as source by the OpenCode host (JSX is transpiled there); excluded from the tsc build.
 const COPILOT_PROVIDER_PREFIX = "github-copilot";
 
-export function registerFooter(context: any, state: { line: string }): () => void {
+export function registerFooter(
+  context: any,
+  state: { line: string; detail: string; percentage: number },
+  settings: { display: string },
+): () => void {
   const usingCopilot = () =>
     context.ui.model.current()?.providerID?.startsWith(COPILOT_PROVIDER_PREFIX) ?? false;
 
-  return context.ui.slot({
+  const stopFooter = context.ui.slot({
     append: "prompt.footer.status",
-    render: () => <text>{usingCopilot() ? state.line : ""}</text>,
+    render: () => <text>{usingCopilot() && settings.display !== "sidebar" ? state.line : ""}</text>,
   });
+  const level = () => (state.percentage >= 90 ? "error" : state.percentage >= 75 ? "warning" : "info");
+  const FALLBACK = { error: "#ef4444", warning: "#f59e0b", info: "#60a5fa" };
+  const accentColor = () => {
+    const themed = context.theme?.[level()];
+    return typeof themed === "string" ? themed : FALLBACK[level()];
+  };
+  const stopSidebar = context.ui.slot({
+    append: "sidebar.content",
+    render: () => {
+      if (settings.display === "footer") return <box />;
+      const [bar = "", counts = ""] = state.detail.split("\n");
+      return (
+        <box flexDirection="column" paddingTop={1}>
+          <text fg={accentColor()}>Copilot Premium Requests</text>
+          <text fg={accentColor()}>{state.detail ? bar : "Waiting for usage..."}</text>
+          <text fg="#9ca3af">{counts}</text>
+        </box>
+      );
+    },
+  });
+  return () => {
+    stopFooter();
+    stopSidebar();
+  };
 }

@@ -9,6 +9,7 @@ A private, standalone derivative of [fgonzalezurriola/opencode-copilot-usage](ht
 | Where | What it does | When it runs |
 | --- | --- | --- |
 | **Terminal UI (TUI)**: toast | Pops up a toast with a progress bar, percentage, used/total and remaining requests. | Automatically, when a session using the `github-copilot` provider becomes idle. Also on demand with `/copilot-usage-toast`. |
+| **Terminal UI (TUI)**: sidebar | Shows a "Copilot Premium Requests" block in the side panel with the progress bar and `used/total • left`, colored by consumption. Visible with any model. | Loaded when the TUI opens, then refreshed every time the toast is shown. |
 | **Terminal UI (TUI)**: footer | Keeps a one-line summary next to the model and cost in the prompt footer, only while a `github-copilot` model is selected. | Loaded when the TUI opens, then refreshed every time the toast is shown. |
 | **Desktop app**: chat message | Posts a one-line summary in the session as an "Atualizações" entry; expand it for the full progress bar. | Only on demand, with `/copilot-usage-chat`. |
 
@@ -28,6 +29,22 @@ It appears on its own after a Copilot response finishes, but only for the sessio
 
 The footer line (`Copilot 83.1% • 12627/15200 • 2573 left`) sits next to the model, token and cost information. It is fetched when the TUI starts and updated whenever the toast is shown, so it reflects the quota as of the last Copilot response. It is only visible while the selected model comes from the `github-copilot` provider and is hidden for any other provider.
 
+### Terminal UI: sidebar
+
+The sidebar block shows the title `Copilot Premium Requests`, the progress bar with the percentage, and `used/total • left`. The title and bar change color with consumption: blue below 75%, orange from 75% and red from 90%. Unlike the footer, it is visible with any selected model, because the quota belongs to your account. It shows `Waiting for usage...` until the first quota request completes.
+
+### Choosing where usage is shown in the TUI
+
+By default the usage appears in both the footer and the sidebar. Run `/copilot-usage-display` (or pick **TUI: change where Copilot usage is shown** from the command palette, `ctrl+p`) to cycle through the modes:
+
+| Mode | Footer | Sidebar |
+| --- | --- | --- |
+| `both` (default) | yes | yes |
+| `footer` | yes | no |
+| `sidebar` | no | yes |
+
+The change applies immediately and a toast confirms the mode. The choice is saved and survives restarts. It does not affect the toast. The command only exists in the terminal UI and does not appear in the desktop app.
+
 ### Desktop app: chat message
 
 ![Usage message in the desktop app](./resources/image-tool.png)
@@ -40,7 +57,8 @@ The message is a synthetic message posted with `resume: false`, so the model doe
 
 | Command | Environment | What happens | Model request? |
 | --- | --- | --- | --- |
-| `/copilot-usage-toast` | TUI | Fetches your quota, shows the toast and refreshes the footer. | No |
+| `/copilot-usage-toast` | TUI | Fetches your quota, shows the toast and refreshes the footer and sidebar. | No |
+| `/copilot-usage-display` | TUI | Cycles where the usage is shown: `both` (default), `footer` or `sidebar`. A toast confirms the new mode. The choice is saved and survives restarts. | No |
 | `/copilot-usage-chat` | Desktop app | Fetches your quota and posts it as a message in the current session. | No |
 
 `/copilot-usage-chat` is deliberately inert in a session that is open in the TUI, and the TUI only reacts to its own session. This keeps each environment showing a single, non-duplicated indicator.
@@ -69,7 +87,7 @@ EOF
 ```
 
 - `index.ts` loads the server part, which provides `/copilot-usage-chat` for the desktop app.
-- `tui.ts` loads the terminal UI part, which provides the toast, the footer and `/copilot-usage-toast`.
+- `tui.ts` loads the terminal UI part, which provides the toast, the footer, the sidebar block, `/copilot-usage-toast` and `/copilot-usage-display`.
 
 Both files re-export the compiled `dist/` output, so run `npm run build` again after changing the source.
 
@@ -100,7 +118,7 @@ Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested 
 
 - If `/copilot-usage-chat` or `/copilot-usage-toast` is not recognized, check that `opencode plugin list` shows `copilot-usage` and that both `index.ts` and `tui.ts` exist in `~/.config/opencode/plugins/copilot-usage/`, then restart the service.
 - The automatic toast only appears for assistant messages using the `github-copilot` provider, and only for the session open in the TUI.
-- If the footer does not show the Copilot line, check the OpenCode log for `Footer indicator unavailable`.
+- If the footer or sidebar does not show the Copilot usage, run `/copilot-usage-display` to check the current mode, and check the OpenCode log for `Footer indicator unavailable`.
 - If the quota request fails, re-authenticate GitHub Copilot in OpenCode. The plugin does not refresh or store credentials itself.
 
 ## Upstream and license

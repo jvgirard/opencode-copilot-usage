@@ -28,18 +28,24 @@ export default Plugin.define({
     const recentlyTriggered = new Map<string, number>();
 
     const [footerState, setFooterState] = context.storage.memory("copilot-usage-footer", {
-      initial: { line: "" },
+      initial: { line: "", detail: "", percentage: 0 },
+    });
+    const DISPLAY_MODES = ["both", "footer", "sidebar"] as const;
+    const [settings, setSettings] = context.storage.store("copilot-usage-settings", {
+      initial: { display: "both" as string },
     });
     let stopFooter: () => void = () => {};
     try {
       const mod = await import(new URL("../src/footer.tsx", import.meta.url).href);
-      stopFooter = mod.registerFooter(context, footerState);
+      stopFooter = mod.registerFooter(context, footerState, settings);
     } catch (error) {
       console.error("[copilot-usage] Footer indicator unavailable:", error);
     }
     const updateFooter = (usage: Parameters<typeof formatUsageLine>[0]) =>
       setFooterState((draft) => {
         draft.line = formatUsageLine(usage);
+        draft.detail = formatUsage(usage);
+        draft.percentage = usage.percentage;
       });
     void getRefreshToken()
       .then((token) => (token ? fetchCopilotUsage(token) : null))
@@ -132,6 +138,27 @@ export default Plugin.define({
           slash: { name: "copilot-usage-toast" },
           enabled: () => true,
           run: () => showUsage(),
+        },
+        {
+          id: "opencode-copilot-usage-toast.display",
+          title: "TUI: change where Copilot usage is shown (footer, sidebar, both)",
+          group: "Copilot",
+          palette: true,
+          slash: { name: "copilot-usage-display" },
+          enabled: () => true,
+          run: async () => {
+            const index = DISPLAY_MODES.indexOf(settings.display as (typeof DISPLAY_MODES)[number]);
+            const next = DISPLAY_MODES[(index + 1) % DISPLAY_MODES.length];
+            await setSettings((draft) => {
+              draft.display = next;
+            });
+            context.ui.toast.show({
+              title: "Copilot Usage",
+              message: `Showing usage in: ${next}`,
+              variant: "info",
+              duration: 4000,
+            });
+          },
         },
       ],
       bindings: ["opencode-copilot-usage-toast.show"],
