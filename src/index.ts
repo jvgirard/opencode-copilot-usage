@@ -10,7 +10,7 @@ async function usageReport(): Promise<{ summary: string; text: string }> {
 }
 
 export default Plugin.define({
-  id: "opencode-copilot-usage-toast",
+  id: "opencode-copilot-usage",
   async setup(context) {
     await context.command.transform((editor) => {
       editor.add({

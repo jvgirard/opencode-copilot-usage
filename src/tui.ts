@@ -21,7 +21,7 @@ function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
 }
 
 export default Plugin.define({
-  id: "opencode-copilot-usage-toast",
+  id: "opencode-copilot-usage",
   async setup(context) {
     const inFlight = new Set<string>();
     const recentlyTriggered = new Map<string, number>();
@@ -110,7 +110,7 @@ export default Plugin.define({
       priority: 10,
       commands: [
         {
-          id: "opencode-copilot-usage-toast.refresh",
+          id: "opencode-copilot-usage.refresh",
           title: "TUI: refresh GitHub Copilot usage",
           group: "Copilot",
           palette: true,
@@ -119,7 +119,7 @@ export default Plugin.define({
           run: () => refreshUsage(true),
         },
         {
-          id: "opencode-copilot-usage-toast.display",
+          id: "opencode-copilot-usage.display",
           title: "TUI: change where Copilot usage is shown (footer, sidebar, both)",
           group: "Copilot",
           palette: true,
@@ -140,7 +140,7 @@ export default Plugin.define({
           },
         },
       ],
-      bindings: ["opencode-copilot-usage-toast.refresh"],
+      bindings: ["opencode-copilot-usage.refresh"],
     }));
 
     return () => {

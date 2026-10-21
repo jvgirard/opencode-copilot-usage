@@ -1,4 +1,4 @@
-# opencode-copilot-usage-toast
+# opencode-copilot-usage
 
 Shows how much of your GitHub Copilot **premium requests** quota you have used, directly inside OpenCode, without spending any model requests to look it up.
 
