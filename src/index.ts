@@ -6,7 +6,7 @@ async function usageReport(): Promise<{ summary: string; text: string }> {
   if (!token) return { summary: "Copilot: not authenticated", text: "Not authenticated with GitHub Copilot" };
   const usage = await fetchCopilotUsage(token);
   if (!usage) return { summary: "Copilot: failed to fetch quota", text: "Failed to fetch GitHub Copilot quota" };
-  return { summary: formatUsageLine(usage), text: `GitHub Copilot premium requests\n${formatUsage(usage)}` };
+  return { summary: formatUsageLine(usage), text: `GitHub Copilot AI credits\n${formatUsage(usage)}` };
 }
 
 export default Plugin.define({
@@ -15,7 +15,7 @@ export default Plugin.define({
     await context.command.transform((editor) => {
       editor.add({
         name: "copilot-usage-chat",
-        description: "Desktop: post GitHub Copilot premium requests usage in the chat (no model call)",
+        description: "Desktop: post GitHub Copilot AI credits usage in the chat (no model call)",
         async execute({ sessionID, delivery }) {
           if (await isTuiSession(sessionID)) return;
           const { summary, text } = await usageReport();

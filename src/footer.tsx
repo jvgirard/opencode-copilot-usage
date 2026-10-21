@@ -26,7 +26,7 @@ export function registerFooter(
       const [bar = "", counts = ""] = state.detail.split("\n");
       return (
         <box flexDirection="column" paddingTop={1}>
-          <text fg={accentColor()}>Copilot Premium Requests</text>
+          <text fg={accentColor()}>Copilot AI Credits</text>
           <text fg={accentColor()}>{state.detail ? bar : "Waiting for usage..."}</text>
           <text fg="#9ca3af">{counts}</text>
         </box>

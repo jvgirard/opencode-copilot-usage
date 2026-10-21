@@ -1,7 +1,7 @@
 {
   "name": "opencode-copilot-usage",
   "version": "3.0.0",
-  "description": "OpenCode plugin that displays your GitHub Copilot premium requests quota after each conversation.",
+  "description": "OpenCode plugin that displays your GitHub Copilot AI credits quota after each conversation.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "type": "module",

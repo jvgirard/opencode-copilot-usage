@@ -1,6 +1,6 @@
 # opencode-copilot-usage
 
-Shows how much of your GitHub Copilot **premium requests** quota you have used, directly inside OpenCode, without spending any model requests to look it up.
+Shows how much of your GitHub Copilot **AI credits** (formerly premium requests) you have used, directly inside OpenCode, without spending any model requests to look it up.
 
 A private, standalone derivative of [fgonzalezurriola/opencode-copilot-usage](https://github.com/fgonzalezurriola/opencode-copilot-usage), updated for OpenCode V2 (tested against `v2.1.1`). GitHub does not allow a private fork of a public repository, so this repository is a private copy rather than a fork-network member.
 
@@ -8,11 +8,11 @@ A private, standalone derivative of [fgonzalezurriola/opencode-copilot-usage](ht
 
 | Where | What it does | When it runs |
 | --- | --- | --- |
-| **Terminal UI (TUI)**: sidebar | Shows a "Copilot Premium Requests" block in the side panel with the progress bar and `used/total • left`, colored by consumption. Visible with any model. | Loaded when the TUI opens, then refreshed after every Copilot response and with `/copilot-usage-refresh`. |
+| **Terminal UI (TUI)**: sidebar | Shows a "Copilot AI Credits" block in the side panel with the progress bar and `used/total • left`, colored by consumption. Visible with any model. | Loaded when the TUI opens, then refreshed after every Copilot response and with `/copilot-usage-refresh`. |
 | **Terminal UI (TUI)**: footer | Keeps a one-line summary next to the model and cost in the prompt footer, only while a `github-copilot` model is selected. | Loaded when the TUI opens, then refreshed after every Copilot response and with `/copilot-usage-refresh`. |
 | **Desktop app**: chat message | Posts a one-line summary in the session as an "Atualizações" entry; expand it for the full progress bar. | Only on demand, with `/copilot-usage-chat`. |
 
-None of these calls the model, so checking your usage never consumes premium requests itself.
+None of these calls the model, so checking your usage never consumes AI credits itself.
 
 ![Footer indicator in the TUI](./resources/image-tui.png)
 
@@ -20,7 +20,7 @@ None of these calls the model, so checking your usage never consumes premium req
 
 ![Sidebar block in the TUI](./resources/image-sidebar.png)
 
-The sidebar block shows the title `Copilot Premium Requests`, the progress bar with the percentage, and `used/total • left`. The title and bar change color with consumption: blue below 75%, orange from 75% and red from 90%. Unlike the footer, it is visible with any selected model, because the quota belongs to your account. It shows `Waiting for usage...` until the first quota request completes.
+The sidebar block shows the title `Copilot AI Credits`, the progress bar with the percentage, and `used/total • left`. The title and bar change color with consumption: blue below 75%, orange from 75% and red from 90%. Unlike the footer, it is visible with any selected model, because the quota belongs to your account. It shows `Waiting for usage...` until the first quota request completes.
 
 ### Terminal UI: footer
 
@@ -46,7 +46,7 @@ The change applies immediately and a toast confirms the mode. The choice is save
 
 The desktop app has no toasts or plugin-controlled header, so the usage is posted into the conversation. Run `/copilot-usage-chat` in a session and an **Atualizações** entry appears with the one-line summary; expand it to see the full progress bar.
 
-The message is a synthetic message posted with `resume: false`, so the model does not reply and no premium request is spent. Because it is part of the session history, it adds a few input tokens to later turns.
+The message is a synthetic message posted with `resume: false`, so the model does not reply and no AI credits are spent. Because it is part of the session history, it adds a few input tokens to later turns.
 
 ## Commands
 
@@ -100,14 +100,14 @@ Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested 
 ## How it works
 
 - Reads the GitHub Copilot refresh token from OpenCode's local `auth.json`.
-- Requests the premium-interaction quota from `https://api.github.com/copilot_internal/user`.
+- Requests the quota (read from the `premium_interactions` field of the response) from `https://api.github.com/copilot_internal/user`.
 - Sends the token only to that GitHub endpoint; it is not written to this repository or the OpenCode configuration.
 - To keep the TUI and the desktop app from both reacting to the same session, the TUI writes a short-lived marker (valid for about 30 seconds, refreshed every 10 seconds) for the session it has open under `~/.local/state/opencode-copilot-usage/`. The desktop command checks for that marker and does nothing when it exists.
 
 ## Requirements
 
 - OpenCode V2, authenticated with GitHub Copilot.
-- A Copilot plan that reports a premium-requests quota. Plans with unlimited premium requests show nothing, because there is no quota to display.
+- A Copilot plan that reports an AI credits quota. Plans with unlimited usage show nothing, because there is no quota to display.
 
 ## Troubleshooting
 
