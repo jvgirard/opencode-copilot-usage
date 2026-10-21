@@ -9,7 +9,7 @@ A private, standalone derivative of [fgonzalezurriola/opencode-copilot-usage](ht
 | Where | What it does | When it runs |
 | --- | --- | --- |
 | **Terminal UI (TUI)**: toast | Pops up a toast with a progress bar, percentage, used/total and remaining requests. | Automatically, when a session using the `github-copilot` provider becomes idle. Also on demand with `/copilot-usage-toast`. |
-| **Terminal UI (TUI)**: footer | Keeps a one-line summary next to the model and cost in the prompt footer. | Loaded when the TUI opens, then refreshed every time the toast is shown. |
+| **Terminal UI (TUI)**: footer | Keeps a one-line summary next to the model and cost in the prompt footer, only while a `github-copilot` model is selected. | Loaded when the TUI opens, then refreshed every time the toast is shown. |
 | **Desktop app**: chat message | Posts a one-line summary in the session as an "Atualizações" entry; expand it for the full progress bar. | Only on demand, with `/copilot-usage-chat`. |
 
 None of these calls the model, so checking your usage never consumes premium requests itself.
@@ -26,7 +26,7 @@ It appears on its own after a Copilot response finishes, but only for the sessio
 
 ![Footer indicator in the TUI](./resources/image-tui.png)
 
-The footer line (`Copilot 83.1% • 12627/15200 • 2573 left`) sits next to the model, token and cost information. It is fetched when the TUI starts and updated whenever the toast is shown, so it reflects the quota as of the last Copilot response.
+The footer line (`Copilot 83.1% • 12627/15200 • 2573 left`) sits next to the model, token and cost information. It is fetched when the TUI starts and updated whenever the toast is shown, so it reflects the quota as of the last Copilot response. It is only visible while the selected model comes from the `github-copilot` provider and is hidden for any other provider.
 
 ### Desktop app: chat message
 
