@@ -15,18 +15,30 @@ npm install
 npm run build
 ```
 
-Add the absolute path to the clone to the `plugins` array in `opencode.json` or `opencode.jsonc`, preserving any existing plugins:
+Create a local plugin directory in OpenCode's global plugins folder. OpenCode loads every directory in `~/.config/opencode/plugins/` automatically, so no change to `opencode.json` or `opencode.jsonc` is needed. Replace `/absolute/path/to/opencode-copilot-usage` with the path to your clone:
 
-```jsonc
-{
-  "plugins": [
-    "oh-my-opencode-slim",
-    "/absolute/path/to/opencode-copilot-usage"
-  ]
-}
+```sh
+mkdir -p ~/.config/opencode/plugins/copilot-usage
+cat > ~/.config/opencode/plugins/copilot-usage/index.ts <<'EOF'
+export { default } from "/absolute/path/to/opencode-copilot-usage/dist/index.js";
+EOF
+cat > ~/.config/opencode/plugins/copilot-usage/tui.ts <<'EOF'
+export { default } from "/absolute/path/to/opencode-copilot-usage/dist/tui.js";
+EOF
 ```
 
-Restart OpenCode after changing the configuration. In the terminal UI, run `/copilot-usage` to request usage immediately. Automatic toasts appear when a session using the `github-copilot` provider becomes idle.
+The `index.ts` file loads the server part (desktop command). The `tui.ts` file loads the terminal UI part (toasts and footer). Both files re-export the compiled `dist/` output, so run `npm run build` again after changing the source.
+
+Restart the OpenCode service outside an active session, then reopen the app:
+
+```sh
+opencode service restart
+opencode plugin list
+```
+
+`opencode plugin list` should show `copilot-usage` with the `local` source. Automatic toasts appear in the terminal UI when a session using the `github-copilot` provider becomes idle.
+
+Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested and did not load the plugin, so use the directory method above.
 
 ## Desktop app
 
@@ -45,7 +57,8 @@ The desktop app has no TUI toasts, so the server entrypoint registers a `/copilo
 
 ## Troubleshooting
 
-- If `/copilot-usage` is not recognized, confirm the local path is in the `plugins` array and restart OpenCode.
+- If `/copilot-usage-chat` or `/copilot-usage-toast` is not recognized, check that `opencode plugin list` shows `copilot-usage` and that both `index.ts` and `tui.ts` exist in `~/.config/opencode/plugins/copilot-usage/`, then restart the service.
+- If the footer does not show the Copilot line, check the log for `Footer indicator unavailable`.
 - Automatic usage toasts only appear for assistant messages using the `github-copilot` provider.
 - If the quota request fails, re-authenticate GitHub Copilot in OpenCode. The plugin does not refresh or store credentials itself.
 
