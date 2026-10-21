@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -27,6 +27,8 @@ export interface CopilotUsage {
   percentage: number;
 }
 
+const FETCH_TIMEOUT_MS = 10_000;
+
 export async function getRefreshToken(): Promise<string | null> {
   try {
     const authPath = join(homedir(), ".local", "share", "opencode", "auth.json");
@@ -41,14 +43,18 @@ export async function fetchCopilotUsage(token: string): Promise<CopilotUsage | n
   try {
     const response = await fetch("https://api.github.com/copilot_internal/user", {
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!response.ok) return null;
 
     const data = (await response.json()) as CopilotUserResponse;
     const premium = data.quota_snapshots?.premium_interactions;
-    if (!premium || premium.unlimited || premium.entitlement <= 0) return null;
+    if (!premium || premium.unlimited) return null;
+    if (!Number.isFinite(premium.entitlement) || !Number.isFinite(premium.remaining) || premium.entitlement <= 0) {
+      return null;
+    }
 
-    const used = premium.entitlement - premium.remaining;
+    const used = Math.max(0, premium.entitlement - premium.remaining);
     return {
       used,
       quota: premium.entitlement,
@@ -79,10 +85,12 @@ export function formatUsage(usage: CopilotUsage): string {
 const TUI_DIR = join(homedir(), ".local", "state", "opencode-copilot-usage", "tui-sessions");
 const TUI_TTL_MS = 30_000;
 
+const markerPath = (sessionID: string) => join(TUI_DIR, sessionID.replace(/[^A-Za-z0-9_-]/g, "_"));
+
 export async function markTuiSession(sessionID: string): Promise<void> {
   try {
     await mkdir(TUI_DIR, { recursive: true });
-    await writeFile(join(TUI_DIR, sessionID), String(Date.now()));
+    await writeFile(markerPath(sessionID), String(Date.now()));
   } catch {
     // best effort
   }
@@ -90,7 +98,7 @@ export async function markTuiSession(sessionID: string): Promise<void> {
 
 export async function isTuiSession(sessionID: string): Promise<boolean> {
   try {
-    const info = await stat(join(TUI_DIR, sessionID));
+    const info = await stat(markerPath(sessionID));
     return Date.now() - info.mtimeMs < TUI_TTL_MS;
   } catch {
     return false;
@@ -99,4 +107,18 @@ export async function isTuiSession(sessionID: string): Promise<boolean> {
 
 export function formatUsageLine(usage: CopilotUsage): string {
   return `Copilot ${displayNumber(usage.percentage)}% • ${displayNumber(usage.used)}/${usage.quota} • ${displayNumber(usage.remaining)} left`;
+}
+
+const STALE_MARKER_MS = 24 * 60 * 60 * 1000;
+
+export async function cleanupStaleMarkers(): Promise<void> {
+  try {
+    for (const name of await readdir(TUI_DIR)) {
+      const file = join(TUI_DIR, name);
+      const info = await stat(file);
+      if (Date.now() - info.mtimeMs > STALE_MARKER_MS) await rm(file, { force: true });
+    }
+  } catch {
+    // best effort
+  }
 }

@@ -18,7 +18,7 @@
     "quota",
     "toast"
   ],
-  "author": "fgonzalezurriola",
+  "author": "jvgirard",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -34,7 +34,11 @@
     "README.md",
     "LICENSE"
   ],
+  "engines": {
+    "node": ">=18"
+  },
   "devDependencies": {
+    "@opencode/plugin": "2.1.1",
     "@types/node": "^20.10.6",
     "typescript": "^5.3.3"
   },
@@ -48,7 +52,7 @@
       "default": "./dist/tui.js"
     }
   },
-  "dependencies": {
+  "peerDependencies": {
     "@opencode/plugin": "2.1.1"
   }
 }

@@ -1,5 +1,5 @@
 import { Plugin } from "@opencode/plugin/tui";
-import { fetchCopilotUsage, formatUsage, formatUsageLine, getRefreshToken, markTuiSession } from "./usage.js";
+import { cleanupStaleMarkers, fetchCopilotUsage, formatUsage, formatUsageLine, getRefreshToken, markTuiSession } from "./usage.js";
 
 interface AssistantInfo {
   role?: string;
@@ -23,7 +23,6 @@ function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
 export default Plugin.define({
   id: "opencode-copilot-usage-toast",
   async setup(context) {
-    const token = await getRefreshToken();
     let authWarningShown = false;
     const inFlight = new Set<string>();
     const recentlyTriggered = new Map<string, number>();
@@ -42,9 +41,12 @@ export default Plugin.define({
       setFooterState((draft) => {
         draft.line = formatUsageLine(usage);
       });
-    if (token) void fetchCopilotUsage(token).then((usage) => usage && updateFooter(usage));
+    void getRefreshToken()
+      .then((token) => (token ? fetchCopilotUsage(token) : null))
+      .then((usage) => usage && updateFooter(usage));
 
     const showUsage = async () => {
+      const token = await getRefreshToken();
       if (!token) {
         if (!authWarningShown) {
           context.ui.toast.show({
@@ -88,6 +90,7 @@ export default Plugin.define({
       const id = currentSessionID();
       if (id) void markTuiSession(id);
     };
+    void cleanupStaleMarkers();
     heartbeat();
     const timer = setInterval(heartbeat, 10_000);
 
