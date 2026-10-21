@@ -23,7 +23,6 @@ function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
 export default Plugin.define({
   id: "opencode-copilot-usage-toast",
   async setup(context) {
-    let authWarningShown = false;
     const inFlight = new Set<string>();
     const recentlyTriggered = new Map<string, number>();
 
@@ -51,41 +50,21 @@ export default Plugin.define({
       .then((token) => (token ? fetchCopilotUsage(token) : null))
       .then((usage) => usage && updateFooter(usage));
 
-    const showUsage = async () => {
+    const refreshUsage = async (manual = false) => {
       const token = await getRefreshToken();
-      if (!token) {
-        if (!authWarningShown) {
-          context.ui.toast.show({
-            title: "Copilot Usage",
-            message: "Not authenticated with GitHub Copilot",
-            variant: "warning",
-            duration: 5000,
-          });
-          authWarningShown = true;
-        }
+      const usage = token ? await fetchCopilotUsage(token) : null;
+      if (usage) {
+        updateFooter(usage);
         return;
       }
-
-      const usage = await fetchCopilotUsage(token);
-      if (!usage) {
+      if (manual) {
         context.ui.toast.show({
           title: "Copilot Usage",
-          message: "Failed to fetch quota",
+          message: token ? "Failed to fetch quota" : "Not authenticated with GitHub Copilot",
           variant: "warning",
           duration: 5000,
         });
-        return;
       }
-
-      updateFooter(usage);
-      const { percentage } = usage;
-      const variant = percentage >= 90 ? "error" : percentage >= 75 ? "warning" : "info";
-      context.ui.toast.show({
-        title: "Copilot Premium Requests",
-        message: formatUsage(usage),
-        variant,
-        duration: 8000,
-      });
     };
 
     const currentSessionID = (): string | null => {
@@ -111,7 +90,7 @@ export default Plugin.define({
         await context.data.session.message.sync(sessionID);
         const messages = context.data.session.message.list(sessionID) ?? [];
         const assistant = latestAssistant(messages);
-        if (assistant?.providerID?.startsWith(GITHUB_COPILOT_PREFIX)) await showUsage();
+        if (assistant?.providerID?.startsWith(GITHUB_COPILOT_PREFIX)) await refreshUsage();
       } catch (error) {
         console.error("[copilot-usage] Failed to process idle session:", error);
       } finally {
@@ -131,13 +110,13 @@ export default Plugin.define({
       priority: 10,
       commands: [
         {
-          id: "opencode-copilot-usage-toast.show",
-          title: "TUI: show GitHub Copilot usage as a toast",
+          id: "opencode-copilot-usage-toast.refresh",
+          title: "TUI: refresh GitHub Copilot usage",
           group: "Copilot",
           palette: true,
-          slash: { name: "copilot-usage-toast" },
+          slash: { name: "copilot-usage-refresh" },
           enabled: () => true,
-          run: () => showUsage(),
+          run: () => refreshUsage(true),
         },
         {
           id: "opencode-copilot-usage-toast.display",
@@ -161,7 +140,7 @@ export default Plugin.define({
           },
         },
       ],
-      bindings: ["opencode-copilot-usage-toast.show"],
+      bindings: ["opencode-copilot-usage-toast.refresh"],
     }));
 
     return () => {
