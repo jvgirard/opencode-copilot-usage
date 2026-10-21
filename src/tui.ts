@@ -1,6 +1,12 @@
 import { Plugin } from "@opencode/plugin/tui";
 import { copilotModelCosts, formatModelCost } from "./models.js";
-import { cleanupStaleMarkers, fetchCopilotUsage, formatUsage, formatUsageLine, getRefreshToken, markTuiSession } from "./usage.js";
+import {
+  cleanupStaleMarkers,
+  formatUsage,
+  formatUsageLine,
+  markTuiSession,
+  readUsageSnapshot,
+} from "./usage.js";
 
 interface AssistantInfo {
   role?: string;
@@ -8,6 +14,9 @@ interface AssistantInfo {
 }
 
 const GITHUB_COPILOT_PREFIX = "github-copilot";
+const SNAPSHOT_WAIT_MS = 12_000;
+const SNAPSHOT_POLL_MS = 250;
+const SNAPSHOT_MAX_AGE_MS = 10 * 60 * 1000;
 
 function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -24,8 +33,18 @@ function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
 export default Plugin.define({
   id: "opencode-copilot-usage",
   async setup(context) {
+    let authWarningShown = false;
     const inFlight = new Set<string>();
     const recentlyTriggered = new Map<string, number>();
+    const readSnapshot = async () => {
+      const deadline = Date.now() + SNAPSHOT_WAIT_MS;
+      let snapshot = await readUsageSnapshot();
+      while ((!snapshot || snapshot.state === "loading") && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, SNAPSHOT_POLL_MS));
+        snapshot = await readUsageSnapshot();
+      }
+      return snapshot;
+    };
 
     const [footerState, setFooterState] = context.storage.memory("copilot-usage-footer", {
       initial: { line: "", detail: "", percentage: 0 },
@@ -55,25 +74,87 @@ export default Plugin.define({
         draft.detail = formatUsage(usage);
         draft.percentage = usage.percentage;
       });
-    void getRefreshToken()
-      .then((token) => (token ? fetchCopilotUsage(token) : null))
-      .then((usage) => usage && updateFooter(usage));
-
-    const refreshUsage = async (manual = false) => {
-      const token = await getRefreshToken();
-      const usage = token ? await fetchCopilotUsage(token) : null;
-      if (usage) {
-        updateFooter(usage);
-        return;
+    void readUsageSnapshot().then((snapshot) => {
+      if (snapshot?.state === "ready" && Date.now() - snapshot.updatedAt <= SNAPSHOT_MAX_AGE_MS) {
+        updateFooter(snapshot.usage);
       }
-      if (manual) {
+    });
+
+    const showUsage = async () => {
+      const snapshot = await readSnapshot();
+      if (!snapshot) {
         context.ui.toast.show({
           title: "Copilot Usage",
-          message: token ? "Failed to fetch quota" : "Not authenticated with GitHub Copilot",
+          message: "Usage data is still loading; try again shortly",
           variant: "warning",
           duration: 5000,
         });
+        return;
       }
+
+      if (snapshot.state === "missing-auth") {
+        if (!authWarningShown) {
+          context.ui.toast.show({
+            title: "Copilot Usage",
+            message: "GitHub Copilot is not connected in OpenCode; use /connect to sign in",
+            variant: "warning",
+            duration: 5000,
+          });
+          authWarningShown = true;
+        }
+        return;
+      }
+
+      if (snapshot.state === "loading") {
+        context.ui.toast.show({
+          title: "Copilot Usage",
+          message: "Usage refresh is taking longer than expected; try again shortly",
+          variant: "warning",
+          duration: 5000,
+        });
+        return;
+      }
+
+      if (snapshot.state === "unavailable") {
+        context.ui.toast.show({
+          title: "Copilot Usage",
+          message: "Failed to fetch quota",
+          variant: "warning",
+          duration: 5000,
+        });
+        return;
+      }
+
+      if (Date.now() - snapshot.updatedAt > SNAPSHOT_MAX_AGE_MS) {
+        context.ui.toast.show({
+          title: "Copilot Usage",
+          message: "Quota data is stale; wait for the next refresh or restart OpenCode",
+          variant: "warning",
+          duration: 5000,
+        });
+        return;
+      }
+
+      const usage = snapshot.usage;
+      updateFooter(usage);
+      const { percentage } = usage;
+      const variant = percentage >= 90 ? "error" : percentage >= 75 ? "warning" : "info";
+      context.ui.toast.show({
+        title: "Copilot AI Credits",
+        message: formatUsage(usage),
+        variant,
+        duration: 8000,
+      });
+    };
+
+    const refreshUsage = async (manual = false) => {
+      const snapshot = await readSnapshot();
+      if (snapshot?.state === "ready" && Date.now() - snapshot.updatedAt <= SNAPSHOT_MAX_AGE_MS) {
+        updateFooter(snapshot.usage);
+        if (manual) await showUsage();
+        return;
+      }
+      if (manual) await showUsage();
     };
 
     const currentSessionID = (): string | null => {
@@ -125,7 +206,7 @@ export default Plugin.define({
           palette: true,
           slash: { name: "copilot-usage-refresh" },
           enabled: () => true,
-          run: () => refreshUsage(true),
+          run: () => showUsage(),
         },
         {
           id: "opencode-copilot-usage.models",

@@ -117,9 +117,10 @@ Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested 
 
 ## How it works
 
-- Reads the GitHub Copilot refresh token from OpenCode's local `auth.json`.
-- Requests the quota (read from the `premium_interactions` field of the response) from `https://api.github.com/copilot_internal/user`.
-- Sends the token only to that GitHub endpoint; it is not written to this repository or the OpenCode configuration.
+- Resolves the active GitHub Copilot OAuth credential through OpenCode's integration API; it does not read `auth.json`.
+- Requests the premium-interaction quota from `https://api.github.com/copilot_internal/user`.
+- Sends the token only to that GitHub endpoint; it is never written to this repository, the OpenCode configuration, or the shared cache.
+- The server writes only the usage snapshot to `~/.local/state/opencode-copilot-usage/usage.json` so the TUI can display it without accessing credentials.
 - To keep the TUI and the desktop app from both reacting to the same session, the TUI writes a short-lived marker (valid for about 30 seconds, refreshed every 10 seconds) for the session it has open under `~/.local/state/opencode-copilot-usage/`. The desktop command checks for that marker and does nothing when it exists.
 
 ## Requirements

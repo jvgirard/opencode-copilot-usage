@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -14,12 +14,6 @@ interface CopilotUserResponse {
   };
 }
 
-interface OpenCodeAuth {
-  "github-copilot"?: {
-    refresh?: string;
-  };
-}
-
 export interface CopilotUsage {
   used: number;
   quota: number;
@@ -27,16 +21,52 @@ export interface CopilotUsage {
   percentage: number;
 }
 
-const FETCH_TIMEOUT_MS = 10_000;
+export type UsageSnapshot =
+  | { state: "loading"; updatedAt: number }
+  | { state: "missing-auth"; updatedAt: number }
+  | { state: "unavailable"; updatedAt: number }
+  | { state: "ready"; updatedAt: number; usage: CopilotUsage };
 
-export async function getRefreshToken(): Promise<string | null> {
+const FETCH_TIMEOUT_MS = 10_000;
+const STATE_DIR = join(homedir(), ".local", "state", "opencode-copilot-usage");
+const SNAPSHOT_PATH = join(STATE_DIR, "usage.json");
+
+export async function writeUsageSnapshot(snapshot: UsageSnapshot): Promise<void> {
   try {
-    const authPath = join(homedir(), ".local", "share", "opencode", "auth.json");
-    const auth = JSON.parse(await readFile(authPath, "utf8")) as OpenCodeAuth;
-    return auth["github-copilot"]?.refresh ?? null;
+    await mkdir(STATE_DIR, { recursive: true, mode: 0o700 });
+    await chmod(STATE_DIR, 0o700);
+    await writeFile(SNAPSHOT_PATH, JSON.stringify(snapshot), { encoding: "utf8", mode: 0o600 });
+    await chmod(SNAPSHOT_PATH, 0o600);
+  } catch (error) {
+    console.error("[copilot-usage] Failed to save usage snapshot:", error);
+  }
+}
+
+function isCopilotUsage(value: unknown): value is CopilotUsage {
+  if (!value || typeof value !== "object") return false;
+  const usage = value as Record<string, unknown>;
+  return (
+    typeof usage.used === "number" && Number.isFinite(usage.used) &&
+    typeof usage.quota === "number" && Number.isFinite(usage.quota) &&
+    typeof usage.remaining === "number" && Number.isFinite(usage.remaining) &&
+    typeof usage.percentage === "number" && Number.isFinite(usage.percentage)
+  );
+}
+
+export async function readUsageSnapshot(): Promise<UsageSnapshot | null> {
+  try {
+    const snapshot = JSON.parse(await readFile(SNAPSHOT_PATH, "utf8")) as Record<string, unknown>;
+    if (typeof snapshot.updatedAt !== "number" || !Number.isFinite(snapshot.updatedAt)) return null;
+    if (snapshot.state === "loading" || snapshot.state === "missing-auth" || snapshot.state === "unavailable") {
+      return { state: snapshot.state, updatedAt: snapshot.updatedAt };
+    }
+    if (snapshot.state === "ready" && isCopilotUsage(snapshot.usage)) {
+      return { state: "ready", updatedAt: snapshot.updatedAt, usage: snapshot.usage };
+    }
   } catch {
     return null;
   }
+  return null;
 }
 
 export async function fetchCopilotUsage(token: string): Promise<CopilotUsage | null> {
@@ -82,7 +112,7 @@ export function formatUsage(usage: CopilotUsage): string {
   return `${progressBar(used, quota)} ${displayNumber(percentage)}%\n${displayNumber(used)}/${quota} • ${displayNumber(remaining)} left`;
 }
 
-const TUI_DIR = join(homedir(), ".local", "state", "opencode-copilot-usage", "tui-sessions");
+const TUI_DIR = join(STATE_DIR, "tui-sessions");
 const TUI_TTL_MS = 30_000;
 
 const markerPath = (sessionID: string) => join(TUI_DIR, sessionID.replace(/[^A-Za-z0-9_-]/g, "_"));
