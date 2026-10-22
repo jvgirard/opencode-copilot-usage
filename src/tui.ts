@@ -1,4 +1,5 @@
 import { Plugin } from "@opencode/plugin/tui";
+import { copilotModelCosts, formatModelCost } from "./models.js";
 import { cleanupStaleMarkers, fetchCopilotUsage, formatUsage, formatUsageLine, getRefreshToken, markTuiSession } from "./usage.js";
 
 interface AssistantInfo {
@@ -29,14 +30,22 @@ export default Plugin.define({
     const [footerState, setFooterState] = context.storage.memory("copilot-usage-footer", {
       initial: { line: "", detail: "", percentage: 0 },
     });
+    const DEFAULT_EFFORT = "__default__";
     const DISPLAY_MODES = ["both", "footer", "sidebar"] as const;
     const [settings, setSettings] = context.storage.store("copilot-usage-settings", {
       initial: { display: "both" as string },
     });
+    const currentModelCost = (): { name: string; detail: string } | null => {
+      const current = context.ui.model.current();
+      if (!current) return null;
+      const costs = copilotModelCosts(context.data.location.model.list() ?? []);
+      const found = costs.find((cost) => cost.modelID === current.modelID);
+      return found ? { name: found.name, detail: formatModelCost(found) } : null;
+    };
     let stopFooter: () => void = () => {};
     try {
       const mod = await import(new URL("../src/footer.tsx", import.meta.url).href);
-      stopFooter = mod.registerFooter(context, footerState, settings);
+      stopFooter = mod.registerFooter(context, footerState, settings, currentModelCost);
     } catch (error) {
       console.error("[copilot-usage] Footer indicator unavailable:", error);
     }
@@ -117,6 +126,85 @@ export default Plugin.define({
           slash: { name: "copilot-usage-refresh" },
           enabled: () => true,
           run: () => refreshUsage(true),
+        },
+        {
+          id: "opencode-copilot-usage.models",
+          title: "TUI: compare GitHub Copilot model costs (AI credits per 1M tokens)",
+          group: "Copilot",
+          palette: true,
+          slash: { name: "copilot-usage-models" },
+          enabled: () => true,
+          run: async () => {
+            await context.data.location.model.sync();
+            const costs = copilotModelCosts(context.data.location.model.list() ?? []);
+            if (costs.length === 0) {
+              context.ui.toast.show({
+                title: "Copilot Usage",
+                message: "No GitHub Copilot model costs available",
+                variant: "warning",
+                duration: 5000,
+              });
+              return;
+            }
+            const current = context.ui.model.current()?.modelID;
+            const picked = await context.ui.dialog.select({
+              title: "Copilot model cost (AI credits per 1M tokens). Select to switch this session",
+              placeholder: "Search models",
+              current,
+              options: costs.map((cost) => ({
+                title: cost.name,
+                value: cost.modelID,
+                description: formatModelCost(cost),
+              })),
+            });
+            const target = costs.find((cost) => cost.modelID === picked);
+            if (!target || target.modelID === current) return;
+
+            let variant: string | undefined;
+            if (target.variants.length > 0) {
+              const picked = await context.ui.dialog.select({
+                title: `Thinking effort for ${target.name}`,
+                placeholder: "Search effort levels",
+                options: [
+                  { title: "Model default", value: DEFAULT_EFFORT },
+                  ...target.variants.map((id) => ({ title: id, value: id })),
+                ],
+              });
+              if (picked === undefined) return;
+              variant = picked === DEFAULT_EFFORT ? undefined : picked;
+            }
+
+            const sessionID = currentSessionID();
+            if (!sessionID) {
+              context.ui.toast.show({
+                title: "Copilot Usage",
+                message: "Open a session to switch its model",
+                variant: "warning",
+                duration: 5000,
+              });
+              return;
+            }
+            try {
+              await context.client.session.switchModel({
+                sessionID,
+                model: { id: target.modelID, providerID: target.providerID, ...(variant ? { variant } : {}) },
+              } as never);
+              context.ui.toast.show({
+                title: "Copilot Usage",
+                message: `Session model: ${target.name}${variant ? ` (${variant})` : ""}`,
+                variant: "success",
+                duration: 4000,
+              });
+            } catch (error) {
+              console.error("[copilot-usage] Failed to switch model:", error);
+              context.ui.toast.show({
+                title: "Copilot Usage",
+                message: "Failed to switch the session model",
+                variant: "warning",
+                duration: 5000,
+              });
+            }
+          },
         },
         {
           id: "opencode-copilot-usage.display",

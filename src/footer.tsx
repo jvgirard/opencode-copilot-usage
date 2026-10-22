@@ -5,6 +5,7 @@ export function registerFooter(
   context: any,
   state: { line: string; detail: string; percentage: number },
   settings: { display: string },
+  modelCost: () => { name: string; detail: string } | null,
 ): () => void {
   const usingCopilot = () =>
     context.ui.model.current()?.providerID?.startsWith(COPILOT_PROVIDER_PREFIX) ?? false;
@@ -29,6 +30,8 @@ export function registerFooter(
           <text fg={accentColor()}>Copilot AI Credits</text>
           <text fg={accentColor()}>{state.detail ? bar : "Waiting for usage..."}</text>
           <text fg="#9ca3af">{counts}</text>
+          {modelCost() ? <text fg="#9ca3af">{modelCost()!.name}</text> : null}
+          {modelCost() ? <text fg="#9ca3af">{modelCost()!.detail}</text> : null}
         </box>
       );
     },

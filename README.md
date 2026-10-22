@@ -9,6 +9,7 @@ A private, standalone derivative of [fgonzalezurriola/opencode-copilot-usage](ht
 | Where | What it does | When it runs |
 | --- | --- | --- |
 | **Terminal UI (TUI)**: sidebar | Shows a "Copilot AI Credits" block in the side panel with the progress bar and `used/total • left`, colored by consumption. Visible with any model. | Loaded when the TUI opens, then refreshed after every Copilot response and with `/copilot-usage-refresh`. |
+| **Terminal UI (TUI)**: model costs | Shows the current model's cost in the sidebar, and `/copilot-usage-models` lists every Copilot model with its cost and lets you switch the session model and thinking effort. | Sidebar: always, for the selected model. List: on demand, with `/copilot-usage-models`. |
 | **Terminal UI (TUI)**: footer | Keeps a one-line summary next to the model and cost in the prompt footer, only while a `github-copilot` model is selected. | Loaded when the TUI opens, then refreshed after every Copilot response and with `/copilot-usage-refresh`. |
 | **Desktop app**: chat message | Posts a one-line summary in the session as an "Atualizações" entry; expand it for the full progress bar. | Only on demand, with `/copilot-usage-chat`. |
 
@@ -20,13 +21,27 @@ None of these calls the model, so checking your usage never consumes AI credits 
 
 ![Sidebar block in the TUI](./resources/image-sidebar.png)
 
-The sidebar block shows the title `Copilot AI Credits`, the progress bar with the percentage, and `used/total • left`. The title and bar change color with consumption: blue below 75%, orange from 75% and red from 90%. Unlike the footer, it is visible with any selected model, because the quota belongs to your account. It shows `Waiting for usage...` until the first quota request completes.
+The sidebar block shows the title `Copilot AI Credits`, the progress bar with the percentage, and `used/total • left`. The title and bar change color with consumption: blue below 75%, orange from 75% and red from 90%. Unlike the footer, it is visible with any selected model, because the quota belongs to your account. It shows `Waiting for usage...` until the first quota request completes. Below the usage, the current model is shown on one line and its cost on the next (`in 200 • out 1000 • cache 10`), when the model is a Copilot model with a known cost.
 
 ### Terminal UI: footer
 
 ![Footer line in the TUI](./resources/image-footer.png)
 
 The footer line (`Copilot 86.5% • 13155/15200 • 2045 left`) sits next to the model, token and cost information. It is fetched when the TUI starts and updated after every Copilot response and with `/copilot-usage-refresh`, so it reflects the quota as of the last Copilot response. It is only visible while the selected model comes from the `github-copilot` provider and is hidden for any other provider.
+
+### Comparing model costs and switching models
+
+Run `/copilot-usage-models` (or pick **TUI: compare GitHub Copilot model costs** from the command palette, `ctrl+p`) to open a searchable list of the Copilot models available to you, cheapest first (sorted by output cost). Each row shows `in`, `out` and `cache` costs in **AI credits per 1 million tokens** (1 AI credit = US$ 0.01). The current model is highlighted.
+
+Selecting a model different from the current one switches the model of the session open in the TUI:
+
+1. Pick the model in the cost list.
+2. If the model has thinking effort levels, a second list asks for the effort: **Model default** or one of the levels the model offers (for example `low` to `max`).
+3. The session switches to that model and effort, and a toast confirms it. Closing either list without choosing cancels the switch.
+
+Selecting the model already in use does nothing, so this command cannot change only the effort of the current model. The command needs a session open in the TUI to switch the model; without one it shows a warning.
+
+The costs come from the model data provided by OpenCode, not from a fixed table in this plugin. They match GitHub's published prices for the default pricing tier. Models that charge more above a long-context threshold, and cache-write prices, are not shown. See [Models and pricing for GitHub Copilot](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing) for the full tables.
 
 ### Choosing where usage is shown in the TUI
 
@@ -53,6 +68,7 @@ The message is a synthetic message posted with `resume: false`, so the model doe
 | Command | Environment | What happens | Model request? |
 | --- | --- | --- | --- |
 | `/copilot-usage-refresh` | TUI | Fetches your quota now and refreshes the footer and sidebar. A warning toast appears only if the request fails. | No |
+| `/copilot-usage-models` | TUI | Lists Copilot models with their cost in AI credits per 1M tokens, cheapest first. Selecting another model switches the session model and asks for the thinking effort. | No |
 | `/copilot-usage-display` | TUI | Cycles where the usage is shown: `both` (default), `footer` or `sidebar`. A toast confirms the new mode. The choice is saved and survives restarts. | No |
 | `/copilot-usage-chat` | Desktop app | Fetches your quota and posts it as a message in the current session. | No |
 
@@ -82,7 +98,7 @@ EOF
 ```
 
 - `index.ts` loads the server part, which provides `/copilot-usage-chat` for the desktop app.
-- `tui.ts` loads the terminal UI part, which provides the footer, the sidebar block, `/copilot-usage-refresh` and `/copilot-usage-display`.
+- `tui.ts` loads the terminal UI part, which provides the footer, the sidebar block, `/copilot-usage-refresh`, `/copilot-usage-models` and `/copilot-usage-display`.
 
 Both files re-export the compiled `dist/` output, so run `npm run build` again after changing the source.
 
