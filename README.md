@@ -31,6 +31,8 @@ The footer line (`Copilot 86.5% • 13155/15200 • 2045 left`) sits next to the
 
 ### Comparing model costs and switching models
 
+![Model cost list in the TUI](./resources/image-models-cost.png)
+
 Run `/copilot-usage-models` (or pick **TUI: compare GitHub Copilot model costs** from the command palette, `ctrl+p`) to open a searchable list of the Copilot models available to you, cheapest first (sorted by output cost). Each row shows `in`, `out` and `cache` costs in **AI credits per 1 million tokens** (1 AI credit = US$ 0.01). The current model is highlighted.
 
 Selecting a model different from the current one switches the model of the session open in the TUI:
