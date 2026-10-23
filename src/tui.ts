@@ -2,10 +2,13 @@ import { Plugin } from "@opencode/plugin/tui";
 import { copilotModelCosts, formatModelCost } from "./models.js";
 import {
   cleanupStaleMarkers,
+  formatSnapshotAge,
   formatUsage,
   formatUsageLine,
+  isSnapshotStale,
   markTuiSession,
   readUsageSnapshot,
+  requestUsageRefresh,
 } from "./usage.js";
 
 interface AssistantInfo {
@@ -16,7 +19,7 @@ interface AssistantInfo {
 const GITHUB_COPILOT_PREFIX = "github-copilot";
 const SNAPSHOT_WAIT_MS = 12_000;
 const SNAPSHOT_POLL_MS = 250;
-const SNAPSHOT_MAX_AGE_MS = 10 * 60 * 1000;
+const FOOTER_POLL_MS = 15_000;
 
 function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -36,18 +39,9 @@ export default Plugin.define({
     let authWarningShown = false;
     const inFlight = new Set<string>();
     const recentlyTriggered = new Map<string, number>();
-    const readSnapshot = async () => {
-      const deadline = Date.now() + SNAPSHOT_WAIT_MS;
-      let snapshot = await readUsageSnapshot();
-      while ((!snapshot || snapshot.state === "loading") && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, SNAPSHOT_POLL_MS));
-        snapshot = await readUsageSnapshot();
-      }
-      return snapshot;
-    };
 
     const [footerState, setFooterState] = context.storage.memory("copilot-usage-footer", {
-      initial: { line: "", detail: "", percentage: 0 },
+      initial: { line: "", detail: "", percentage: 0, stale: false, notice: "" },
     });
     const DEFAULT_EFFORT = "__default__";
     const DISPLAY_MODES = ["both", "footer", "sidebar"] as const;
@@ -68,24 +62,56 @@ export default Plugin.define({
     } catch (error) {
       console.error("[copilot-usage] Footer indicator unavailable:", error);
     }
-    const updateFooter = (usage: Parameters<typeof formatUsageLine>[0]) =>
+    const updateFooter = (usage: Parameters<typeof formatUsageLine>[0], updatedAt: number) =>
       setFooterState((draft) => {
-        draft.line = formatUsageLine(usage);
+        const stale = isSnapshotStale(updatedAt);
+        draft.line = `${formatUsageLine(usage)}${stale ? " • stale" : ""}`;
         draft.detail = formatUsage(usage);
         draft.percentage = usage.percentage;
+        draft.stale = stale;
+        draft.notice = stale ? `Last updated ${formatSnapshotAge(updatedAt)} ago` : "";
       });
-    void readUsageSnapshot().then((snapshot) => {
-      if (snapshot?.state === "ready" && Date.now() - snapshot.updatedAt <= SNAPSHOT_MAX_AGE_MS) {
-        updateFooter(snapshot.usage);
+    const clearFooter = () =>
+      setFooterState((draft) => {
+        draft.line = "";
+        draft.detail = "";
+        draft.percentage = 0;
+        draft.stale = false;
+        draft.notice = "";
+      });
+    let footerSyncInFlight = false;
+    const syncFooterFromSnapshot = async () => {
+      if (footerSyncInFlight) return;
+      footerSyncInFlight = true;
+      try {
+        const snapshot = await readUsageSnapshot();
+        if (snapshot?.state === "ready") updateFooter(snapshot.usage, snapshot.updatedAt);
+        else if (snapshot?.state === "missing-auth" || snapshot?.state === "unsupported-auth") clearFooter();
+      } finally {
+        footerSyncInFlight = false;
       }
-    });
+    };
+    void syncFooterFromSnapshot();
+    const footerTimer = setInterval(() => void syncFooterFromSnapshot(), FOOTER_POLL_MS);
 
-    const showUsage = async () => {
-      const snapshot = await readSnapshot();
+    const readSnapshotAfter = async (requestedAt: number) => {
+      const deadline = Date.now() + SNAPSHOT_WAIT_MS;
+      let snapshot = await readUsageSnapshot();
+      while (
+        (!snapshot || snapshot.state === "loading" || snapshot.updatedAt < requestedAt) &&
+        Date.now() < deadline
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, SNAPSHOT_POLL_MS));
+        snapshot = await readUsageSnapshot();
+      }
+      return snapshot;
+    };
+
+    const showUsage = async (snapshot: Awaited<ReturnType<typeof readUsageSnapshot>>, refreshed: boolean) => {
       if (!snapshot) {
         context.ui.toast.show({
           title: "Copilot Usage",
-          message: "Usage data is still loading; try again shortly",
+          message: "No usage snapshot is available yet. The server refresh did not respond; try again shortly.",
           variant: "warning",
           duration: 5000,
         });
@@ -102,13 +128,25 @@ export default Plugin.define({
           });
           authWarningShown = true;
         }
+        clearFooter();
+        return;
+      }
+
+      if (snapshot.state === "unsupported-auth") {
+        context.ui.toast.show({
+          title: "Copilot Usage",
+          message: "GitHub Copilot is connected with an unsupported credential type; reconnect using /connect",
+          variant: "warning",
+          duration: 5000,
+        });
+        clearFooter();
         return;
       }
 
       if (snapshot.state === "loading") {
         context.ui.toast.show({
           title: "Copilot Usage",
-          message: "Usage refresh is taking longer than expected; try again shortly",
+          message: "No refreshed usage result is available yet; the server may be unavailable. Try again shortly.",
           variant: "warning",
           duration: 5000,
         });
@@ -125,36 +163,50 @@ export default Plugin.define({
         return;
       }
 
-      if (Date.now() - snapshot.updatedAt > SNAPSHOT_MAX_AGE_MS) {
-        context.ui.toast.show({
-          title: "Copilot Usage",
-          message: "Quota data is stale; wait for the next refresh or restart OpenCode",
-          variant: "warning",
-          duration: 5000,
-        });
-        return;
-      }
-
       const usage = snapshot.usage;
-      updateFooter(usage);
+      updateFooter(usage, snapshot.updatedAt);
       const { percentage } = usage;
-      const variant = percentage >= 90 ? "error" : percentage >= 75 ? "warning" : "info";
+      const stale = isSnapshotStale(snapshot.updatedAt);
+      const variant = stale || !refreshed
+        ? "warning"
+        : percentage >= 90
+          ? "error"
+          : percentage >= 75
+            ? "warning"
+            : "info";
+      const notes = [
+        stale ? `Last updated ${formatSnapshotAge(snapshot.updatedAt)} ago (stale).` : "",
+        !refreshed ? "Refresh did not complete; showing the last known value." : "",
+      ].filter(Boolean);
       context.ui.toast.show({
-        title: "Copilot AI Credits",
-        message: formatUsage(usage),
+        title: stale ? "Copilot AI Credits (stale)" : "Copilot AI Credits",
+        message: [formatUsage(usage), ...notes].join("\n"),
         variant,
         duration: 8000,
       });
     };
 
     const refreshUsage = async (manual = false) => {
-      const snapshot = await readSnapshot();
-      if (snapshot?.state === "ready" && Date.now() - snapshot.updatedAt <= SNAPSHOT_MAX_AGE_MS) {
-        updateFooter(snapshot.usage);
-        if (manual) await showUsage();
+      const requestedAt = Date.now();
+      try {
+        await requestUsageRefresh();
+      } catch {
+        if (manual) {
+          context.ui.toast.show({
+            title: "Copilot Usage",
+            message: "Could not request a server-side usage refresh",
+            variant: "warning",
+            duration: 5000,
+          });
+        }
         return;
       }
-      if (manual) await showUsage();
+
+      const snapshot = await readSnapshotAfter(requestedAt);
+      const refreshed = Boolean(snapshot && snapshot.state !== "loading" && snapshot.updatedAt >= requestedAt);
+      if (snapshot?.state === "ready") updateFooter(snapshot.usage, snapshot.updatedAt);
+      else if (snapshot?.state === "missing-auth" || snapshot?.state === "unsupported-auth") clearFooter();
+      if (manual) await showUsage(snapshot, refreshed);
     };
 
     const currentSessionID = (): string | null => {
@@ -206,7 +258,7 @@ export default Plugin.define({
           palette: true,
           slash: { name: "copilot-usage-refresh" },
           enabled: () => true,
-          run: () => showUsage(),
+          run: () => refreshUsage(true),
         },
         {
           id: "opencode-copilot-usage.models",
@@ -314,6 +366,7 @@ export default Plugin.define({
 
     return () => {
       clearInterval(timer);
+      clearInterval(footerTimer);
       stopFooter();
       stopStatus();
       stopIdle();

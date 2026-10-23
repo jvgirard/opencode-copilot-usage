@@ -3,6 +3,7 @@ import {
   fetchCopilotUsage,
   formatUsage,
   formatUsageLine,
+  consumeUsageRefreshRequest,
   isTuiSession,
   writeUsageSnapshot,
   type CopilotUsage,
@@ -10,9 +11,10 @@ import {
 
 type UsageResult =
   | { state: "ready"; usage: CopilotUsage }
-  | { state: "missing-auth" | "unavailable" };
+  | { state: "missing-auth" | "unsupported-auth" | "unavailable" };
 
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+const REFRESH_REQUEST_POLL_MS = 500;
 
 export default Plugin.define({
   id: "opencode-copilot-usage",
@@ -23,30 +25,56 @@ export default Plugin.define({
       if (inFlight) return inFlight;
 
       const request = (async (): Promise<UsageResult> => {
-        const updatedAt = Date.now();
-        await writeUsageSnapshot({ state: "loading", updatedAt });
+        const requestStartedAt = Date.now();
+        const writeStatus = async (state: "missing-auth" | "unsupported-auth" | "unavailable") =>
+          writeUsageSnapshot({ state, updatedAt: Date.now(), requestStartedAt });
+        await writeUsageSnapshot({
+          state: "loading",
+          updatedAt: requestStartedAt,
+          requestStartedAt,
+        });
 
         try {
           const connection = await context.integration.connection.active("github-copilot");
-          const credential = connection ? await context.integration.connection.resolve(connection) : undefined;
-          const token = credential?.type === "oauth" ? credential.refresh : undefined;
+          if (!connection) {
+            await writeStatus("missing-auth");
+            return { state: "missing-auth" };
+          }
 
+          const credential = await context.integration.connection.resolve(connection);
+          if (!credential) {
+            await writeStatus("missing-auth");
+            return { state: "missing-auth" };
+          }
+
+          if (credential.type !== "oauth") {
+            await writeStatus("unsupported-auth");
+            return { state: "unsupported-auth" };
+          }
+
+          const token = credential.refresh;
           if (!token) {
-            await writeUsageSnapshot({ state: "missing-auth", updatedAt: Date.now() });
+            await writeStatus("missing-auth");
             return { state: "missing-auth" };
           }
 
           const usage = await fetchCopilotUsage(token);
           if (!usage) {
-            await writeUsageSnapshot({ state: "unavailable", updatedAt: Date.now() });
+            await writeStatus("unavailable");
             return { state: "unavailable" };
           }
 
-          await writeUsageSnapshot({ state: "ready", updatedAt: Date.now(), usage });
+          await writeUsageSnapshot({
+            state: "ready",
+            updatedAt: Date.now(),
+            requestStartedAt,
+            usage,
+          });
           return { state: "ready", usage };
-        } catch (error) {
-          console.error("[copilot-usage] Failed to resolve the GitHub Copilot credential:", error);
-          await writeUsageSnapshot({ state: "unavailable", updatedAt: Date.now() });
+        } catch {
+          // Do not log error objects: credential/API errors may contain sensitive request details.
+          console.error("[copilot-usage] Failed to refresh GitHub Copilot usage");
+          await writeStatus("unavailable");
           return { state: "unavailable" };
         }
       })();
@@ -60,6 +88,11 @@ export default Plugin.define({
 
     void refreshUsage();
     const refreshTimer = setInterval(() => void refreshUsage(), REFRESH_INTERVAL_MS);
+    const requestTimer = setInterval(() => {
+      void consumeUsageRefreshRequest().then((requested) => {
+        if (requested) void refreshUsage();
+      });
+    }, REFRESH_REQUEST_POLL_MS);
 
     await context.command.transform((editor) => {
       editor.add({
@@ -72,17 +105,24 @@ export default Plugin.define({
             ? formatUsageLine(result.usage)
             : result.state === "missing-auth"
               ? "Copilot: not authenticated"
-              : "Copilot: failed to fetch quota";
+              : result.state === "unsupported-auth"
+                ? "Copilot: unsupported credential type"
+                : "Copilot: failed to fetch quota";
           const text = result.state === "ready"
             ? `GitHub Copilot AI credits\n${formatUsage(result.usage)}`
             : result.state === "missing-auth"
               ? "Not authenticated with GitHub Copilot in OpenCode"
-              : "Failed to fetch GitHub Copilot quota";
+              : result.state === "unsupported-auth"
+                ? "GitHub Copilot is connected with a credential type this plugin cannot use; reconnect using /connect"
+                : "Failed to fetch GitHub Copilot quota";
           await context.session.synthetic({ sessionID, delivery, resume: false, description: summary, text });
         },
       });
     });
 
-    return () => clearInterval(refreshTimer);
+    return () => {
+      clearInterval(refreshTimer);
+      clearInterval(requestTimer);
+    };
   },
 });
