@@ -117,6 +117,17 @@ opencode plugin list
 
 Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested and did not load the plugin, so use the directory method above.
 
+## Upgrading to 4.0
+
+Version 4.0 changes how the plugin authenticates, and it is a breaking change:
+
+- **Authentication.** Before 4.0 the plugin read the GitHub Copilot token from OpenCode's `auth.json`. It now uses the account you connected in OpenCode with `/connect`, through the OpenCode V2 credential system. Nothing to configure, but the connection must be an OAuth sign-in. If you connected differently, reconnect with `/connect`.
+- **Server part required.** OpenCode V2 exposes credentials only to server plugins, so the terminal UI no longer fetches the quota itself. It asks the server part, so `index.ts` must be installed next to `tui.ts` even if you only use the terminal UI. Without it the footer and sidebar stay empty.
+- **Refresh only on demand.** There is no background timer. The quota is fetched when the TUI opens, after each completed Copilot response and with `/copilot-usage-refresh`.
+- **New behavior.** A value that fails to refresh is kept and marked `stale` with its age, and `/copilot-usage-refresh` shows a toast only on failure.
+
+To upgrade: pull the repository, run `npm install` and `npm run build`, make sure both `index.ts` and `tui.ts` exist in `~/.config/opencode/plugins/copilot-usage/` (see [Install](#install-from-this-private-repository)), then restart the OpenCode service.
+
 ## How it works
 
 - The plugin uses the GitHub Copilot account you connected in OpenCode (`/connect`). It does not read OpenCode's `auth.json`, and you do not need to configure a token.
