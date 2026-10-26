@@ -1,6 +1,15 @@
 import { Plugin } from "@opencode/plugin/tui";
 import { copilotModelCosts, formatModelCost } from "./models.js";
-import { cleanupStaleMarkers, fetchCopilotUsage, formatUsage, formatUsageLine, getRefreshToken, markTuiSession } from "./usage.js";
+import {
+  cleanupStaleMarkers,
+  formatSnapshotAge,
+  formatUsage,
+  formatUsageLine,
+  markTuiSession,
+  readUsageSnapshot,
+  requestUsageRefresh,
+  type UsageSnapshot,
+} from "./usage.js";
 
 interface AssistantInfo {
   role?: string;
@@ -8,6 +17,9 @@ interface AssistantInfo {
 }
 
 const GITHUB_COPILOT_PREFIX = "github-copilot";
+const SNAPSHOT_WAIT_MS = 12_000;
+const SNAPSHOT_POLL_MS = 250;
+const FOOTER_POLL_MS = 15_000;
 
 function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -28,7 +40,7 @@ export default Plugin.define({
     const recentlyTriggered = new Map<string, number>();
 
     const [footerState, setFooterState] = context.storage.memory("copilot-usage-footer", {
-      initial: { line: "", detail: "", percentage: 0 },
+      initial: { line: "", detail: "", percentage: 0, stale: false, notice: "" },
     });
     const DEFAULT_EFFORT = "__default__";
     const DISPLAY_MODES = ["both", "footer", "sidebar"] as const;
@@ -49,32 +61,145 @@ export default Plugin.define({
     } catch (error) {
       console.error("[copilot-usage] Footer indicator unavailable:", error);
     }
-    const updateFooter = (usage: Parameters<typeof formatUsageLine>[0]) =>
+    // Set when the server did not answer the last refresh request; a failed fetch is recorded in the snapshot itself.
+    let serverUnresponsive = false;
+    const updateFooter = (snapshot: Extract<UsageSnapshot, { state: "ready" }>) =>
       setFooterState((draft) => {
-        draft.line = formatUsageLine(usage);
+        const { usage, updatedAt } = snapshot;
+        const stale = serverUnresponsive || snapshot.refreshFailedAt !== undefined;
+        draft.line = `${formatUsageLine(usage)}${stale ? " • stale" : ""}`;
         draft.detail = formatUsage(usage);
         draft.percentage = usage.percentage;
+        draft.stale = stale;
+        draft.notice = stale ? `Last refresh failed; value from ${formatSnapshotAge(updatedAt)} ago` : "";
       });
-    void getRefreshToken()
-      .then((token) => (token ? fetchCopilotUsage(token) : null))
-      .then((usage) => usage && updateFooter(usage));
-
-    const refreshUsage = async (manual = false) => {
-      const token = await getRefreshToken();
-      const usage = token ? await fetchCopilotUsage(token) : null;
-      if (usage) {
-        updateFooter(usage);
-        return;
+    const clearFooter = () =>
+      setFooterState((draft) => {
+        draft.line = "";
+        draft.detail = "";
+        draft.percentage = 0;
+        draft.stale = false;
+        draft.notice = "";
+      });
+    let footerSyncInFlight = false;
+    const syncFooterFromSnapshot = async () => {
+      if (footerSyncInFlight) return;
+      footerSyncInFlight = true;
+      try {
+        const snapshot = await readUsageSnapshot();
+        if (snapshot?.state === "ready") updateFooter(snapshot);
+        else if (snapshot?.state === "missing-auth" || snapshot?.state === "unsupported-auth") clearFooter();
+      } finally {
+        footerSyncInFlight = false;
       }
-      if (manual) {
+    };
+    void syncFooterFromSnapshot();
+    const footerTimer = setInterval(() => void syncFooterFromSnapshot(), FOOTER_POLL_MS);
+
+    const completedAt = (snapshot: NonNullable<Awaited<ReturnType<typeof readUsageSnapshot>>>) =>
+      Math.max(snapshot.updatedAt, snapshot.state === "ready" ? snapshot.refreshFailedAt ?? 0 : 0);
+    const readSnapshotAfter = async (requestedAt: number) => {
+      const deadline = Date.now() + SNAPSHOT_WAIT_MS;
+      let snapshot = await readUsageSnapshot();
+      while (
+        (!snapshot || snapshot.state === "loading" || completedAt(snapshot) < requestedAt) &&
+        Date.now() < deadline
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, SNAPSHOT_POLL_MS));
+        snapshot = await readUsageSnapshot();
+      }
+      return snapshot;
+    };
+
+    const reportRefreshProblem = async (snapshot: Awaited<ReturnType<typeof readUsageSnapshot>>, refreshed: boolean) => {
+      if (!snapshot) {
         context.ui.toast.show({
           title: "Copilot Usage",
-          message: token ? "Failed to fetch quota" : "Not authenticated with GitHub Copilot",
+          message: "No usage snapshot is available yet. Check that the server plugin (index.ts) is installed, then try again shortly.",
           variant: "warning",
           duration: 5000,
         });
+        return;
       }
+
+      if (snapshot.state === "missing-auth") {
+        context.ui.toast.show({
+          title: "Copilot Usage",
+          message: "GitHub Copilot is not connected in OpenCode; use /connect to sign in",
+          variant: "warning",
+          duration: 5000,
+        });
+        clearFooter();
+        return;
+      }
+
+      if (snapshot.state === "unsupported-auth") {
+        context.ui.toast.show({
+          title: "Copilot Usage",
+          message: "GitHub Copilot is connected with an unsupported credential type; reconnect using /connect",
+          variant: "warning",
+          duration: 5000,
+        });
+        clearFooter();
+        return;
+      }
+
+      if (snapshot.state === "loading") {
+        context.ui.toast.show({
+          title: "Copilot Usage",
+          message: "No refreshed usage result is available yet; the server may be unavailable. Try again shortly.",
+          variant: "warning",
+          duration: 5000,
+        });
+        return;
+      }
+
+      if (snapshot.state === "unavailable") {
+        context.ui.toast.show({
+          title: "Copilot Usage",
+          message: "Failed to fetch quota",
+          variant: "warning",
+          duration: 5000,
+        });
+        return;
+      }
+
+      updateFooter(snapshot);
+      const failedRefresh = refreshed && snapshot.refreshFailedAt !== undefined;
+      if (refreshed && !failedRefresh) return;
+      context.ui.toast.show({
+        title: "Copilot Usage",
+        message: `${failedRefresh ? "Failed to fetch quota" : "Refresh did not complete"}; showing the last known value from ${formatSnapshotAge(snapshot.updatedAt)} ago`,
+        variant: "warning",
+        duration: 5000,
+      });
     };
+
+    const refreshUsage = async (manual = false) => {
+      const requestedAt = Date.now();
+      try {
+        await requestUsageRefresh();
+      } catch {
+        if (manual) {
+          context.ui.toast.show({
+            title: "Copilot Usage",
+            message: "Could not request a server-side usage refresh",
+            variant: "warning",
+            duration: 5000,
+          });
+        }
+        return;
+      }
+
+      const snapshot = await readSnapshotAfter(requestedAt);
+      const refreshed = Boolean(snapshot && snapshot.state !== "loading" && completedAt(snapshot) >= requestedAt);
+      serverUnresponsive = !refreshed;
+      if (snapshot?.state === "ready") updateFooter(snapshot);
+      else if (snapshot?.state === "missing-auth" || snapshot?.state === "unsupported-auth") clearFooter();
+      if (manual) await reportRefreshProblem(snapshot, refreshed);
+    };
+
+    void refreshUsage();
 
     const currentSessionID = (): string | null => {
       const route = context.ui.router.current() as { type?: string; sessionID?: string };
@@ -233,6 +358,7 @@ export default Plugin.define({
 
     return () => {
       clearInterval(timer);
+      clearInterval(footerTimer);
       stopFooter();
       stopStatus();
       stopIdle();

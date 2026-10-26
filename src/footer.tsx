@@ -3,7 +3,7 @@ const COPILOT_PROVIDER_PREFIX = "github-copilot";
 
 export function registerFooter(
   context: any,
-  state: { line: string; detail: string; percentage: number },
+  state: { line: string; detail: string; percentage: number; notice: string },
   settings: { display: string },
   modelCost: () => { name: string; detail: string } | null,
 ): () => void {
@@ -30,6 +30,7 @@ export function registerFooter(
           <text fg={accentColor()}>Copilot AI Credits</text>
           <text fg={accentColor()}>{state.detail ? bar : "Waiting for usage..."}</text>
           <text fg="#9ca3af">{counts}</text>
+          {state.notice ? <text fg="#f59e0b">{state.notice}</text> : null}
           {modelCost() ? <text fg="#9ca3af">{modelCost()!.name}</text> : null}
           {modelCost() ? <text fg="#9ca3af">{modelCost()!.detail}</text> : null}
         </box>
