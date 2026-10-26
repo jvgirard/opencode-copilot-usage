@@ -22,7 +22,7 @@ export interface CopilotUsage {
   percentage: number;
 }
 
-type SnapshotMetadata = { updatedAt: number; requestStartedAt?: number };
+type SnapshotMetadata = { updatedAt: number; requestStartedAt?: number; refreshFailedAt?: number };
 
 export type UsageSnapshot =
   | ({ state: "loading" } & SnapshotMetadata)
@@ -43,8 +43,6 @@ const REFRESH_REQUEST_PATH = join(STATE_DIR, "refresh-request.json");
 const SNAPSHOT_LOCK_STALE_MS = 30_000;
 const SNAPSHOT_LOCK_WAIT_MS = 5_000;
 const REFRESH_REQUEST_MAX_AGE_MS = 60_000;
-
-export const SNAPSHOT_STALE_AFTER_MS = 10 * 60 * 1000;
 
 function errorCode(error: unknown): string | undefined {
   return error && typeof error === "object" && "code" in error
@@ -74,7 +72,10 @@ async function readSnapshotFromDisk(): Promise<UsageSnapshot | null> {
       return { state: snapshot.state, ...metadata };
     }
     if (snapshot.state === "ready" && isCopilotUsage(snapshot.usage)) {
-      return { state: "ready", ...metadata, usage: snapshot.usage };
+      const refreshFailedAt = typeof snapshot.refreshFailedAt === "number" && Number.isFinite(snapshot.refreshFailedAt)
+        ? { refreshFailedAt: snapshot.refreshFailedAt }
+        : {};
+      return { state: "ready", ...metadata, ...refreshFailedAt, usage: snapshot.usage };
     }
   } catch {
     return null;
@@ -135,6 +136,7 @@ export async function writeUsageSnapshot(snapshot: UsageSnapshot): Promise<void>
     const current = await readSnapshotFromDisk();
     const currentRequestStartedAt = current?.requestStartedAt ?? current?.updatedAt;
     const incomingRequestStartedAt = snapshot.requestStartedAt ?? snapshot.updatedAt;
+    let toWrite: UsageSnapshot = snapshot;
     if (snapshot.state === "ready") {
       // A successful result is more useful than a newer in-progress or failed attempt.
       // Do not, however, let an older request undo a newer successful result or logout.
@@ -144,16 +146,17 @@ export async function writeUsageSnapshot(snapshot: UsageSnapshot): Promise<void>
         currentRequestStartedAt > incomingRequestStartedAt
       ) return;
     } else {
-      if (
-        current?.state === "ready" &&
-        (snapshot.state === "loading" || snapshot.state === "unavailable")
-      ) return;
-      if (currentRequestStartedAt !== undefined && currentRequestStartedAt > incomingRequestStartedAt) return;
+      if (current?.state === "ready" && snapshot.state === "loading") return;
+      if (current?.state === "ready" && snapshot.state === "unavailable") {
+        // Keep the last good value, but record that the latest refresh failed so it can be marked stale.
+        if (currentRequestStartedAt !== undefined && currentRequestStartedAt > incomingRequestStartedAt) return;
+        toWrite = { ...current, refreshFailedAt: snapshot.updatedAt };
+      } else if (currentRequestStartedAt !== undefined && currentRequestStartedAt > incomingRequestStartedAt) return;
     }
 
     const temporaryPath = join(STATE_DIR, `usage.${process.pid}.${randomUUID()}.tmp`);
     try {
-      await writeFile(temporaryPath, JSON.stringify(snapshot), {
+      await writeFile(temporaryPath, JSON.stringify(toWrite), {
         encoding: "utf8",
         mode: 0o600,
         flag: "wx",
@@ -183,10 +186,6 @@ function isCopilotUsage(value: unknown): value is CopilotUsage {
 
 export async function readUsageSnapshot(): Promise<UsageSnapshot | null> {
   return readSnapshotFromDisk();
-}
-
-export function isSnapshotStale(updatedAt: number, now = Date.now()): boolean {
-  return now - updatedAt > SNAPSHOT_STALE_AFTER_MS;
 }
 
 export function formatSnapshotAge(updatedAt: number, now = Date.now()): string {

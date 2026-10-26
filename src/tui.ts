@@ -5,10 +5,10 @@ import {
   formatSnapshotAge,
   formatUsage,
   formatUsageLine,
-  isSnapshotStale,
   markTuiSession,
   readUsageSnapshot,
   requestUsageRefresh,
+  type UsageSnapshot,
 } from "./usage.js";
 
 interface AssistantInfo {
@@ -61,14 +61,17 @@ export default Plugin.define({
     } catch (error) {
       console.error("[copilot-usage] Footer indicator unavailable:", error);
     }
-    const updateFooter = (usage: Parameters<typeof formatUsageLine>[0], updatedAt: number) =>
+    // Set when the server did not answer the last refresh request; a failed fetch is recorded in the snapshot itself.
+    let serverUnresponsive = false;
+    const updateFooter = (snapshot: Extract<UsageSnapshot, { state: "ready" }>) =>
       setFooterState((draft) => {
-        const stale = isSnapshotStale(updatedAt);
+        const { usage, updatedAt } = snapshot;
+        const stale = serverUnresponsive || snapshot.refreshFailedAt !== undefined;
         draft.line = `${formatUsageLine(usage)}${stale ? " • stale" : ""}`;
         draft.detail = formatUsage(usage);
         draft.percentage = usage.percentage;
         draft.stale = stale;
-        draft.notice = stale ? `Last updated ${formatSnapshotAge(updatedAt)} ago` : "";
+        draft.notice = stale ? `Last refresh failed; value from ${formatSnapshotAge(updatedAt)} ago` : "";
       });
     const clearFooter = () =>
       setFooterState((draft) => {
@@ -84,7 +87,7 @@ export default Plugin.define({
       footerSyncInFlight = true;
       try {
         const snapshot = await readUsageSnapshot();
-        if (snapshot?.state === "ready") updateFooter(snapshot.usage, snapshot.updatedAt);
+        if (snapshot?.state === "ready") updateFooter(snapshot);
         else if (snapshot?.state === "missing-auth" || snapshot?.state === "unsupported-auth") clearFooter();
       } finally {
         footerSyncInFlight = false;
@@ -93,11 +96,13 @@ export default Plugin.define({
     void syncFooterFromSnapshot();
     const footerTimer = setInterval(() => void syncFooterFromSnapshot(), FOOTER_POLL_MS);
 
+    const completedAt = (snapshot: NonNullable<Awaited<ReturnType<typeof readUsageSnapshot>>>) =>
+      Math.max(snapshot.updatedAt, snapshot.state === "ready" ? snapshot.refreshFailedAt ?? 0 : 0);
     const readSnapshotAfter = async (requestedAt: number) => {
       const deadline = Date.now() + SNAPSHOT_WAIT_MS;
       let snapshot = await readUsageSnapshot();
       while (
-        (!snapshot || snapshot.state === "loading" || snapshot.updatedAt < requestedAt) &&
+        (!snapshot || snapshot.state === "loading" || completedAt(snapshot) < requestedAt) &&
         Date.now() < deadline
       ) {
         await new Promise((resolve) => setTimeout(resolve, SNAPSHOT_POLL_MS));
@@ -110,7 +115,7 @@ export default Plugin.define({
       if (!snapshot) {
         context.ui.toast.show({
           title: "Copilot Usage",
-          message: "No usage snapshot is available yet. The server refresh did not respond; try again shortly.",
+          message: "No usage snapshot is available yet. Check that the server plugin (index.ts) is installed, then try again shortly.",
           variant: "warning",
           duration: 5000,
         });
@@ -159,11 +164,12 @@ export default Plugin.define({
         return;
       }
 
-      updateFooter(snapshot.usage, snapshot.updatedAt);
-      if (refreshed) return;
+      updateFooter(snapshot);
+      const failedRefresh = refreshed && snapshot.refreshFailedAt !== undefined;
+      if (refreshed && !failedRefresh) return;
       context.ui.toast.show({
         title: "Copilot Usage",
-        message: `Refresh did not complete; showing the last known value from ${formatSnapshotAge(snapshot.updatedAt)} ago`,
+        message: `${failedRefresh ? "Failed to fetch quota" : "Refresh did not complete"}; showing the last known value from ${formatSnapshotAge(snapshot.updatedAt)} ago`,
         variant: "warning",
         duration: 5000,
       });
@@ -186,11 +192,14 @@ export default Plugin.define({
       }
 
       const snapshot = await readSnapshotAfter(requestedAt);
-      const refreshed = Boolean(snapshot && snapshot.state !== "loading" && snapshot.updatedAt >= requestedAt);
-      if (snapshot?.state === "ready") updateFooter(snapshot.usage, snapshot.updatedAt);
+      const refreshed = Boolean(snapshot && snapshot.state !== "loading" && completedAt(snapshot) >= requestedAt);
+      serverUnresponsive = !refreshed;
+      if (snapshot?.state === "ready") updateFooter(snapshot);
       else if (snapshot?.state === "missing-auth" || snapshot?.state === "unsupported-auth") clearFooter();
       if (manual) await reportRefreshProblem(snapshot, refreshed);
     };
+
+    void refreshUsage();
 
     const currentSessionID = (): string | null => {
       const route = context.ui.router.current() as { type?: string; sessionID?: string };

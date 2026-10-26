@@ -13,7 +13,6 @@ type UsageResult =
   | { state: "ready"; usage: CopilotUsage }
   | { state: "missing-auth" | "unsupported-auth" | "unavailable" };
 
-const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const REFRESH_REQUEST_POLL_MS = 500;
 
 export default Plugin.define({
@@ -86,8 +85,6 @@ export default Plugin.define({
       return request;
     };
 
-    void refreshUsage();
-    const refreshTimer = setInterval(() => void refreshUsage(), REFRESH_INTERVAL_MS);
     const requestTimer = setInterval(() => {
       void consumeUsageRefreshRequest().then((requested) => {
         if (requested) void refreshUsage();
@@ -121,7 +118,6 @@ export default Plugin.define({
     });
 
     return () => {
-      clearInterval(refreshTimer);
       clearInterval(requestTimer);
     };
   },

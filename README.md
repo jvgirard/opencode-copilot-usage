@@ -21,13 +21,13 @@ None of these calls the model, so checking your usage never consumes AI credits 
 
 ![Sidebar block in the TUI](./resources/image-sidebar.png)
 
-The sidebar block shows the title `Copilot AI Credits`, the progress bar with the percentage, and `used/total • left`. The title and bar change color with consumption: blue below 75%, orange from 75% and red from 90%. Unlike the footer, it is visible with any selected model, because the quota belongs to your account. It shows `Waiting for usage...` until the first quota request completes. If the last successful snapshot is more than ten minutes old, it stays visible and is marked stale with its last-update age. Below the usage, the current model is shown on one line and its cost on the next (`in 200 • out 1000 • cache 10`), when the model is a Copilot model with a known cost.
+The sidebar block shows the title `Copilot AI Credits`, the progress bar with the percentage, and `used/total • left`. The title and bar change color with consumption: blue below 75%, orange from 75% and red from 90%. Unlike the footer, it is visible with any selected model, because the quota belongs to your account. It shows `Waiting for usage...` until the first quota request completes. The value stays visible however old it is, because it is still the last real quota. It is marked `stale`, with its age, only when the latest refresh failed. Below the usage, the current model is shown on one line and its cost on the next (`in 200 • out 1000 • cache 10`), when the model is a Copilot model with a known cost.
 
 ### Terminal UI: footer
 
 ![Footer line in the TUI](./resources/image-footer.png)
 
-The footer line (`Copilot 86.5% • 13155/15200 • 2045 left`) sits next to the model, token and cost information. It is fetched when the TUI starts and updated after every Copilot response and with `/copilot-usage-refresh`, so it reflects the quota as of the last Copilot response. It is only visible while the selected model comes from the `github-copilot` provider and is hidden for any other provider. When the last successful snapshot is more than ten minutes old, the footer keeps showing the value with a `stale` marker.
+The footer line (`Copilot 86.5% • 13155/15200 • 2045 left`) sits next to the model, token and cost information. It is fetched when the TUI starts and updated after every Copilot response and with `/copilot-usage-refresh`, so it reflects the quota as of the last Copilot response. It is only visible while the selected model comes from the `github-copilot` provider and is hidden for any other provider. If the latest refresh fails, the footer keeps showing the last value with a `stale` marker until a refresh succeeds.
 
 ### Comparing model costs and switching models
 
@@ -99,8 +99,10 @@ export { default } from "/absolute/path/to/opencode-copilot-usage/dist/tui.js";
 EOF
 ```
 
-- `index.ts` loads the server part, which provides `/copilot-usage-chat` for the desktop app.
+- `index.ts` loads the server part. It reads your GitHub Copilot credential and fetches the quota, and it provides `/copilot-usage-chat` for the desktop app. **The terminal UI needs it too**: without `index.ts` the footer and sidebar stay empty.
 - `tui.ts` loads the terminal UI part, which provides the footer, the sidebar block, `/copilot-usage-refresh`, `/copilot-usage-models` and `/copilot-usage-display`.
+
+Install both files, even if you only use the terminal UI.
 
 Both files re-export the compiled `dist/` output, so run `npm run build` again after changing the source.
 
@@ -119,14 +121,15 @@ Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested 
 
 - The plugin uses the GitHub Copilot account you connected in OpenCode (`/connect`). It does not read OpenCode's `auth.json`, and you do not need to configure a token.
 - The quota comes from `https://api.github.com/copilot_internal/user`. Your credential is sent only to that GitHub endpoint and is never written to the repository, the OpenCode configuration or the files the plugin creates. Error logs never include credential details.
-- The OpenCode server fetches the quota on startup and every 5 minutes, and the TUI asks it for a fresh value after each Copilot response and on `/copilot-usage-refresh`. The terminal UI never handles your credential.
+- The quota is fetched only on demand, with no background timer: when the TUI opens, when OpenCode becomes idle after each completed Copilot response, on `/copilot-usage-refresh`, and on `/copilot-usage-chat` in the desktop app. OpenCode V2 exposes credentials only to server plugins, so the TUI asks the server part (`index.ts`) to fetch the quota; the terminal UI never handles your credential.
 - The server saves only the usage numbers to `${XDG_STATE_HOME:-~/.local/state}/opencode-copilot-usage/usage.json`, readable only by you, so the TUI can display them. Several OpenCode windows can run at the same time without corrupting this file.
-- If a refresh fails, the last successful value stays on screen. When it is more than 10 minutes old it is marked `stale` with its age instead of disappearing. If you disconnect GitHub Copilot, the value is cleared.
+- The last successful value stays on screen as long as you want it; being old does not make it wrong. If a refresh fails, the value is kept and marked `stale` with its age until the next refresh succeeds. If you disconnect GitHub Copilot, the value is cleared.
 - To keep the TUI and the desktop app from both reacting to the same session, the TUI writes a short-lived marker (valid for about 30 seconds, refreshed every 10 seconds) for the session it has open under `${XDG_STATE_HOME:-~/.local/state}/opencode-copilot-usage/`. The desktop command checks for that marker and does nothing when it exists.
 
 ## Requirements
 
 - OpenCode V2, with GitHub Copilot connected through `/connect` (OAuth sign-in).
+- Both plugin files installed, `index.ts` (server) and `tui.ts` (terminal UI); see [Install](#install-from-this-private-repository).
 - A Copilot plan that reports an AI credits quota. Plans with unlimited usage show nothing, because there is no quota to display.
 
 ## Messages you may see
@@ -138,15 +141,17 @@ These warning toasts appear only when you run `/copilot-usage-refresh`. In the d
 | `GitHub Copilot is not connected in OpenCode; use /connect to sign in` | OpenCode has no GitHub Copilot connection. The footer and sidebar value is cleared. | Run `/connect` and sign in to GitHub Copilot. |
 | `GitHub Copilot is connected with an unsupported credential type; reconnect using /connect` | The connection exists but is not an OAuth sign-in, which the plugin needs. | Run `/connect` and sign in again with GitHub Copilot. |
 | `Failed to fetch quota` | GitHub did not return a quota (network error, expired sign-in or a plan without a quota). | Try again shortly; if it persists, reconnect with `/connect`. |
-| `Refresh did not complete; showing the last known value from X ago` | The OpenCode server did not answer within 12 seconds. The last value is still shown. | Try again shortly. If it keeps happening, restart OpenCode. |
+| `Failed to fetch quota; showing the last known value from X ago` | GitHub did not return a quota on the latest refresh. The last value is still shown, marked `stale`. | Try again shortly; if it persists, reconnect with `/connect`. |
+| `Refresh did not complete; showing the last known value from X ago` | The OpenCode server did not answer within 12 seconds. The last value is still shown, marked `stale`. | Try again shortly. If it keeps happening, restart OpenCode. |
 | `No refreshed usage result is available yet; the server may be unavailable...` | The server was still working on the request when the wait ended. | Try again shortly. |
-| `No usage snapshot is available yet...` | The server has not produced any usage data yet. | Wait a few seconds after starting OpenCode and try again. |
+| `No usage snapshot is available yet. Check that the server plugin (index.ts) is installed...` | The server part of the plugin has not produced any usage data. | Make sure `index.ts` is installed next to `tui.ts`, restart OpenCode and try again. |
 
 ## Troubleshooting
 
+- If the footer and sidebar stay empty, or `/copilot-usage-refresh` reports that no usage snapshot is available, check that `index.ts` is installed next to `tui.ts`; the terminal UI depends on it to fetch the quota.
 - If `/copilot-usage-chat` or `/copilot-usage-refresh` is not recognized, check that `opencode plugin list` shows `copilot-usage` and that both `index.ts` and `tui.ts` exist in `~/.config/opencode/plugins/copilot-usage/`, then restart the service.
 - If the footer or sidebar does not show the Copilot usage, run `/copilot-usage-display` to check the current mode, and check the OpenCode log for `Footer indicator unavailable`.
-- A `stale` marker means the last successful quota is more than 10 minutes old. Run `/copilot-usage-refresh`; if it stays stale, see the messages above.
+- A `stale` marker means the latest refresh failed (or the server did not answer), so the value shown is the last one that worked. It does not appear just because the value is old. Run `/copilot-usage-refresh`; if it stays stale, see the messages above.
 - After updating the plugin, run `npm run build` again and restart OpenCode so it loads the new `dist/` output.
 - To use a different location for the plugin's files, set an absolute `XDG_STATE_HOME` before starting OpenCode.
 

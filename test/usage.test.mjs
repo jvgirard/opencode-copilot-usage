@@ -11,7 +11,6 @@ const {
   consumeUsageRefreshRequest,
   fetchCopilotUsage,
   formatSnapshotAge,
-  isSnapshotStale,
   readUsageSnapshot,
   requestUsageRefresh,
   writeUsageSnapshot,
@@ -50,7 +49,37 @@ describe("usage snapshot", { concurrency: false }, () => {
       writeUsageSnapshot({ state: "unavailable", updatedAt: readySnapshot.updatedAt + 2 }),
     ]);
 
-    assert.deepEqual(await readUsageSnapshot(), readySnapshot);
+    assert.deepEqual(await readUsageSnapshot(), {
+      ...readySnapshot,
+      refreshFailedAt: readySnapshot.updatedAt + 2,
+    });
+  });
+
+  it("records a failed refresh on the last good value and clears it after a success", async () => {
+    await writeUsageSnapshot(readySnapshot);
+    await writeUsageSnapshot({ state: "unavailable", updatedAt: readySnapshot.updatedAt + 5 });
+
+    const failed = await readUsageSnapshot();
+    assert.equal(failed.state, "ready");
+    assert.deepEqual(failed.usage, readySnapshot.usage);
+    assert.equal(failed.updatedAt, readySnapshot.updatedAt);
+    assert.equal(failed.refreshFailedAt, readySnapshot.updatedAt + 5);
+
+    const recovered = { ...readySnapshot, updatedAt: readySnapshot.updatedAt + 10 };
+    await writeUsageSnapshot(recovered);
+    assert.deepEqual(await readUsageSnapshot(), recovered);
+  });
+
+  it("does not record a failure from a request older than the stored value", async () => {
+    const newer = { ...readySnapshot, requestStartedAt: readySnapshot.updatedAt + 10 };
+    await writeUsageSnapshot(newer);
+    await writeUsageSnapshot({
+      state: "unavailable",
+      updatedAt: readySnapshot.updatedAt + 12,
+      requestStartedAt: readySnapshot.updatedAt + 5,
+    });
+
+    assert.deepEqual(await readUsageSnapshot(), newer);
   });
 
   it("does not let concurrent loading writes replace a successful refresh", async () => {
@@ -129,10 +158,8 @@ describe("usage snapshot", { concurrency: false }, () => {
     assert.equal(logs.join(" ").includes("sensitive-token-value"), false);
   });
 
-  it("marks old values stale and formats their age", () => {
+  it("formats the age of a snapshot", () => {
     const now = 1000 + 10 * 60_000;
-    assert.equal(isSnapshotStale(1000, now), false);
-    assert.equal(isSnapshotStale(999, now), true);
     assert.equal(formatSnapshotAge(now - 60_000, now), "1 minute");
     assert.equal(formatSnapshotAge(now + 1_000, now), "less than a minute");
   });
