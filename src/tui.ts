@@ -36,7 +36,6 @@ function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
 export default Plugin.define({
   id: "opencode-copilot-usage",
   async setup(context) {
-    let authWarningShown = false;
     const inFlight = new Set<string>();
     const recentlyTriggered = new Map<string, number>();
 
@@ -107,7 +106,7 @@ export default Plugin.define({
       return snapshot;
     };
 
-    const showUsage = async (snapshot: Awaited<ReturnType<typeof readUsageSnapshot>>, refreshed: boolean) => {
+    const reportRefreshProblem = async (snapshot: Awaited<ReturnType<typeof readUsageSnapshot>>, refreshed: boolean) => {
       if (!snapshot) {
         context.ui.toast.show({
           title: "Copilot Usage",
@@ -119,15 +118,12 @@ export default Plugin.define({
       }
 
       if (snapshot.state === "missing-auth") {
-        if (!authWarningShown) {
-          context.ui.toast.show({
-            title: "Copilot Usage",
-            message: "GitHub Copilot is not connected in OpenCode; use /connect to sign in",
-            variant: "warning",
-            duration: 5000,
-          });
-          authWarningShown = true;
-        }
+        context.ui.toast.show({
+          title: "Copilot Usage",
+          message: "GitHub Copilot is not connected in OpenCode; use /connect to sign in",
+          variant: "warning",
+          duration: 5000,
+        });
         clearFooter();
         return;
       }
@@ -163,26 +159,13 @@ export default Plugin.define({
         return;
       }
 
-      const usage = snapshot.usage;
-      updateFooter(usage, snapshot.updatedAt);
-      const { percentage } = usage;
-      const stale = isSnapshotStale(snapshot.updatedAt);
-      const variant = stale || !refreshed
-        ? "warning"
-        : percentage >= 90
-          ? "error"
-          : percentage >= 75
-            ? "warning"
-            : "info";
-      const notes = [
-        stale ? `Last updated ${formatSnapshotAge(snapshot.updatedAt)} ago (stale).` : "",
-        !refreshed ? "Refresh did not complete; showing the last known value." : "",
-      ].filter(Boolean);
+      updateFooter(snapshot.usage, snapshot.updatedAt);
+      if (refreshed) return;
       context.ui.toast.show({
-        title: stale ? "Copilot AI Credits (stale)" : "Copilot AI Credits",
-        message: [formatUsage(usage), ...notes].join("\n"),
-        variant,
-        duration: 8000,
+        title: "Copilot Usage",
+        message: `Refresh did not complete; showing the last known value from ${formatSnapshotAge(snapshot.updatedAt)} ago`,
+        variant: "warning",
+        duration: 5000,
       });
     };
 
@@ -206,7 +189,7 @@ export default Plugin.define({
       const refreshed = Boolean(snapshot && snapshot.state !== "loading" && snapshot.updatedAt >= requestedAt);
       if (snapshot?.state === "ready") updateFooter(snapshot.usage, snapshot.updatedAt);
       else if (snapshot?.state === "missing-auth" || snapshot?.state === "unsupported-auth") clearFooter();
-      if (manual) await showUsage(snapshot, refreshed);
+      if (manual) await reportRefreshProblem(snapshot, refreshed);
     };
 
     const currentSessionID = (): string | null => {

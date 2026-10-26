@@ -69,7 +69,7 @@ The message is a synthetic message posted with `resume: false`, so the model doe
 
 | Command | Environment | What happens | Model request? |
 | --- | --- | --- | --- |
-| `/copilot-usage-refresh` | TUI | Fetches your quota now and refreshes the footer and sidebar. A warning toast appears only if the request fails. | No |
+| `/copilot-usage-refresh` | TUI | Fetches your quota now and refreshes the footer and sidebar. It shows no toast when it works; a warning toast appears only if the refresh fails or does not finish (see [Messages you may see](#messages-you-may-see)). It waits up to 12 seconds for the result. | No |
 | `/copilot-usage-models` | TUI | Lists Copilot models with their cost in AI credits per 1M tokens, cheapest first. Selecting another model switches the session model and asks for the thinking effort. | No |
 | `/copilot-usage-display` | TUI | Cycles where the usage is shown: `both` (default), `footer` or `sidebar`. A toast confirms the new mode. The choice is saved and survives restarts. | No |
 | `/copilot-usage-chat` | Desktop app | Fetches your quota and posts it as a message in the current session. | No |
@@ -117,24 +117,45 @@ Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested 
 
 ## How it works
 
-- Resolves the active GitHub Copilot OAuth credential through OpenCode's integration API; it does not read `auth.json`. Non-OAuth credentials are reported as unsupported rather than as a missing sign-in.
-- Requests the premium-interaction quota from `https://api.github.com/copilot_internal/user`.
-- Sends the token only to that GitHub endpoint; it is never written to this repository, the OpenCode configuration, or the shared cache. Error logs omit raw error objects and credential details.
-- The server stores only usage data in `${XDG_STATE_HOME:-~/.local/state}/opencode-copilot-usage/usage.json`. Snapshot updates use a private temporary file followed by an atomic rename; a short-lived lock coordinates writers from multiple OpenCode instances. The TUI requests server-side refreshes through a separate short-lived file signal and never accesses credentials.
-- The last successful usage snapshot is retained during transient refresh/API failures. It remains visible when stale, with an explicit stale indicator; logging out clears it from the display.
+- The plugin uses the GitHub Copilot account you connected in OpenCode (`/connect`). It does not read OpenCode's `auth.json`, and you do not need to configure a token.
+- The quota comes from `https://api.github.com/copilot_internal/user`. Your credential is sent only to that GitHub endpoint and is never written to the repository, the OpenCode configuration or the files the plugin creates. Error logs never include credential details.
+- The OpenCode server fetches the quota on startup and every 5 minutes, and the TUI asks it for a fresh value after each Copilot response and on `/copilot-usage-refresh`. The terminal UI never handles your credential.
+- The server saves only the usage numbers to `${XDG_STATE_HOME:-~/.local/state}/opencode-copilot-usage/usage.json`, readable only by you, so the TUI can display them. Several OpenCode windows can run at the same time without corrupting this file.
+- If a refresh fails, the last successful value stays on screen. When it is more than 10 minutes old it is marked `stale` with its age instead of disappearing. If you disconnect GitHub Copilot, the value is cleared.
 - To keep the TUI and the desktop app from both reacting to the same session, the TUI writes a short-lived marker (valid for about 30 seconds, refreshed every 10 seconds) for the session it has open under `${XDG_STATE_HOME:-~/.local/state}/opencode-copilot-usage/`. The desktop command checks for that marker and does nothing when it exists.
 
 ## Requirements
 
-- OpenCode V2, authenticated with GitHub Copilot.
+- OpenCode V2, with GitHub Copilot connected through `/connect` (OAuth sign-in).
 - A Copilot plan that reports an AI credits quota. Plans with unlimited usage show nothing, because there is no quota to display.
+
+## Messages you may see
+
+These warning toasts appear only when you run `/copilot-usage-refresh`. In the desktop app, `/copilot-usage-chat` posts the equivalent text in the chat.
+
+| Message | Meaning | What to do |
+| --- | --- | --- |
+| `GitHub Copilot is not connected in OpenCode; use /connect to sign in` | OpenCode has no GitHub Copilot connection. The footer and sidebar value is cleared. | Run `/connect` and sign in to GitHub Copilot. |
+| `GitHub Copilot is connected with an unsupported credential type; reconnect using /connect` | The connection exists but is not an OAuth sign-in, which the plugin needs. | Run `/connect` and sign in again with GitHub Copilot. |
+| `Failed to fetch quota` | GitHub did not return a quota (network error, expired sign-in or a plan without a quota). | Try again shortly; if it persists, reconnect with `/connect`. |
+| `Refresh did not complete; showing the last known value from X ago` | The OpenCode server did not answer within 12 seconds. The last value is still shown. | Try again shortly. If it keeps happening, restart OpenCode. |
+| `No refreshed usage result is available yet; the server may be unavailable...` | The server was still working on the request when the wait ended. | Try again shortly. |
+| `No usage snapshot is available yet...` | The server has not produced any usage data yet. | Wait a few seconds after starting OpenCode and try again. |
 
 ## Troubleshooting
 
 - If `/copilot-usage-chat` or `/copilot-usage-refresh` is not recognized, check that `opencode plugin list` shows `copilot-usage` and that both `index.ts` and `tui.ts` exist in `~/.config/opencode/plugins/copilot-usage/`, then restart the service.
-- The footer and sidebar refresh automatically after assistant messages from the `github-copilot` provider, periodically, and with `/copilot-usage-refresh`. The TUI sends refresh requests to the server, which resolves the credential and fetches the quota. If a refresh fails, the last successful value is kept and marked stale when appropriate.
 - If the footer or sidebar does not show the Copilot usage, run `/copilot-usage-display` to check the current mode, and check the OpenCode log for `Footer indicator unavailable`.
-- If the quota request fails, re-authenticate GitHub Copilot in OpenCode. The plugin does not refresh or store credentials itself.
+- A `stale` marker means the last successful quota is more than 10 minutes old. Run `/copilot-usage-refresh`; if it stays stale, see the messages above.
+- After updating the plugin, run `npm run build` again and restart OpenCode so it loads the new `dist/` output.
+- To use a different location for the plugin's files, set an absolute `XDG_STATE_HOME` before starting OpenCode.
+
+## Development
+
+```sh
+npm install
+npm test    # builds the project and runs the test suite
+```
 
 ## Upstream and license
 
