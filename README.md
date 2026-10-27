@@ -173,6 +173,10 @@ npm install
 npm test    # builds the project and runs the test suite
 ```
 
+## Changelog
+
+See [`CHANGELOG.md`](./CHANGELOG.md). Each release has a matching `v*` git tag.
+
 ## Upstream and license
 
 Derived from [fgonzalezurriola/opencode-copilot-usage](https://github.com/fgonzalezurriola/opencode-copilot-usage). Licensed under MIT; see [`LICENSE`](./LICENSE).
