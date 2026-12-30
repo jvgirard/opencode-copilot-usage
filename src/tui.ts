@@ -1,11 +1,9 @@
 import { Plugin } from "@opencode/plugin/tui";
 import { copilotModelCosts, formatModelCost } from "./models.js";
 import {
-  cleanupStaleMarkers,
   formatSnapshotAge,
   formatUsage,
   formatUsageLine,
-  markTuiSession,
   readUsageSnapshot,
   requestUsageRefresh,
   type UsageSnapshot,
@@ -226,14 +224,6 @@ export default Plugin.define({
       const route = context.ui.router.current() as { type?: string; sessionID?: string };
       return route.type === "session" && route.sessionID ? route.sessionID : null;
     };
-    const heartbeat = () => {
-      const id = currentSessionID();
-      if (id) void markTuiSession(id);
-    };
-    void cleanupStaleMarkers();
-    heartbeat();
-    const timer = setInterval(heartbeat, 10_000);
-
     const isCopilotSession = async (sessionID: string): Promise<boolean> => {
       if (context.ui.model.current()?.providerID?.startsWith(GITHUB_COPILOT_PREFIX)) return true;
       try {
@@ -391,7 +381,6 @@ export default Plugin.define({
     }));
 
     return () => {
-      clearInterval(timer);
       clearInterval(footerTimer);
       for (const t of followUpTimers) clearTimeout(t);
       stopFooter();

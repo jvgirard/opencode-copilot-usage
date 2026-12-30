@@ -6,6 +6,10 @@ All notable changes to this project, newest first. Each version has a matching `
 
 The desktop GUI plugin is **experimental** and needs **OpenCode 2.6.4 or later** (tested with 2.7.0). The sidebar block is only visible with the Sidebar navigation layout (**Settings → Preferences → Navigation**).
 
+### Removed
+
+- **`/copilot-usage-chat`** and the session markers that kept it from duplicating the TUI indicator. It added messages to the conversation; use the desktop pill and sidebar block instead. The web app and desktop versions older than 2.6.4 no longer have a way to show the usage.
+
 ### Added (desktop app)
 
 - **Model costs:** `/copilot-usage-models`, or **Models** in the usage menu, lists Copilot models with their cost and switches the composer's model and thinking effort.

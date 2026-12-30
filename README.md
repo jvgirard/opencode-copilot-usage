@@ -17,7 +17,7 @@ A private, standalone derivative of [fgonzalezurriola/opencode-copilot-usage](ht
 | Notification above 75% and 90% | No | Yes |
 | Choose where the usage is shown | `/copilot-usage-display` | No |
 
-The desktop app can also post the usage in the conversation with `/copilot-usage-chat`, which works without the GUI plugin. The web app has not been tested.
+The web app has not been tested.
 
 ## What you get
 
@@ -27,7 +27,6 @@ The desktop app can also post the usage in the conversation with `/copilot-usage
 | **Terminal UI (TUI)**: model costs | Shows the current model's cost in the sidebar, and `/copilot-usage-models` lists every Copilot model with its cost and lets you switch the session model and thinking effort. | Sidebar: always, for the selected model. List: on demand, with `/copilot-usage-models`. |
 | **Terminal UI (TUI)**: footer | Keeps a one-line summary next to the model and cost in the prompt footer, only while a `github-copilot` model is selected. | Loaded when the TUI opens, then refreshed after every Copilot response (see [How it works](#how-it-works)) and with `/copilot-usage-refresh`. |
 | **Desktop app (experimental)**: pill, sidebar block and model costs | Shows the usage above the message box and at the bottom of the sidebar, lists model costs and switches the model. Requires OpenCode 2.6.4 or later (see [Desktop app: experimental GUI plugin](#desktop-app-experimental-gui-plugin)). | When it appears, after Copilot responses and on demand. |
-| **Desktop app**: chat message | Posts a one-line summary in the session as an "Atualizações" entry; expand it for the full progress bar. | Only on demand, with `/copilot-usage-chat`. |
 
 None of these calls the model, so checking your usage never consumes AI credits itself.
 
@@ -73,14 +72,6 @@ By default the usage appears in both the footer and the sidebar. Run `/copilot-u
 
 The change applies immediately and a toast confirms the mode. The choice is saved and survives restarts. The command only exists in the terminal UI and does not appear in the desktop app.
 
-### Desktop app: chat message
-
-![Usage message in the desktop app](./resources/image-tool.png)
-
-The desktop app has no toasts or plugin-controlled header, so the usage is posted into the conversation. Run `/copilot-usage-chat` in a session and an **Atualizações** entry appears with the one-line summary; expand it to see the full progress bar.
-
-The message is a synthetic message posted with `resume: false`, so the model does not reply and no AI credits are spent. Because it is part of the session history, it adds a few input tokens to later turns.
-
 ## Commands
 
 | Command | Environment | What happens | Model request? |
@@ -88,9 +79,6 @@ The message is a synthetic message posted with `resume: false`, so the model doe
 | `/copilot-usage-refresh` | TUI and desktop app (GUI plugin) | Fetches your quota now and refreshes the footer and sidebar. In the TUI it shows no toast when it works; a warning toast appears only if the refresh fails or does not finish (see [Messages you may see](#messages-you-may-see)), after waiting up to 12 seconds. In the desktop app it updates the pill and the sidebar block. | No |
 | `/copilot-usage-models` | TUI and desktop app (GUI plugin) | Lists Copilot models with their cost in AI credits per 1M tokens, cheapest first. Selecting a model switches to it and asks for the thinking effort. | No |
 | `/copilot-usage-display` | TUI | Cycles where the usage is shown: `both` (default), `footer` or `sidebar`. A toast confirms the new mode. The choice is saved and survives restarts. | No |
-| `/copilot-usage-chat` | Desktop app | Fetches your quota and posts it as a message in the current session. | No |
-
-`/copilot-usage-chat` is deliberately inert in a session that is open in the TUI, and the TUI only reacts to its own session. This keeps each environment showing a single, non-duplicated indicator.
 
 ## Install from this private repository
 
@@ -115,7 +103,7 @@ export { default } from "/absolute/path/to/opencode-copilot-usage/dist/tui.js";
 EOF
 ```
 
-- `index.ts` loads the server part. It reads your GitHub Copilot credential and fetches the quota, and it provides `/copilot-usage-chat` for the desktop app. **The terminal UI needs it too**: without `index.ts` the footer and sidebar stay empty.
+- `index.ts` loads the server part. It reads your GitHub Copilot credential and fetches the quota. **The terminal UI needs it too**: without `index.ts` the footer and sidebar stay empty.
 - `tui.ts` loads the terminal UI part, which provides the footer, the sidebar block, `/copilot-usage-refresh`, `/copilot-usage-models` and `/copilot-usage-display`.
 
 Install both files, even if you only use the terminal UI.
@@ -137,7 +125,7 @@ Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested 
 
 > **Experimental.** It is built on OpenCode's `gui-experimental` plugin API, which may change between releases and stop this plugin from loading or working.
 >
-> **Minimum version: OpenCode 2.6.4**, the first release with GUI plugin contract `1.22`, which this plugin targets. It has only been tested with `2.7.0`. The terminal UI and the chat message do not depend on it.
+> **Minimum version: OpenCode 2.6.4**, the first release with GUI plugin contract `1.22`, which this plugin targets. It has only been tested with `2.7.0`. The terminal UI does not depend on it.
 
 ![Desktop app with the usage pill and the sidebar block](./resources/image-desktop.png)
 
@@ -190,10 +178,9 @@ To upgrade: pull the repository, run `npm install` and `npm run build`, make sur
 
 - The plugin uses the GitHub Copilot account you connected in OpenCode (`/connect`). It does not read OpenCode's `auth.json`, and you do not need to configure a token.
 - The quota comes from `https://api.github.com/copilot_internal/user`. Your credential is sent only to that GitHub endpoint and is never written to the repository, the OpenCode configuration or the files the plugin creates. Error logs never include credential details.
-- The quota is not polled periodically. It is fetched when the TUI opens or the desktop plugin first appears, after each completed Copilot response, on `/copilot-usage-refresh` or **Refresh**, and on `/copilot-usage-chat`. GitHub's counter lags behind the response, so if the value has not changed after a response, the TUI and the desktop plugin ask again about 5, 15, 30, 60 and 120 seconds after the first refresh and stops as soon as it changes. OpenCode V2 exposes credentials only to server plugins, so the TUI asks the server part (`index.ts`) to fetch the quota; the terminal UI never handles your credential. The desktop plugin asks the same server part through the `copilot-usage` RPC, which returns only the usage numbers.
+- The quota is not polled periodically. It is fetched when the TUI opens or the desktop plugin first appears, after each completed Copilot response, and on `/copilot-usage-refresh` or **Refresh**. GitHub's counter lags behind the response, so if the value has not changed after a response, the TUI and the desktop plugin ask again about 5, 15, 30, 60 and 120 seconds after the first refresh and stops as soon as it changes. OpenCode V2 exposes credentials only to server plugins, so the TUI asks the server part (`index.ts`) to fetch the quota; the terminal UI never handles your credential. The desktop plugin asks the same server part through the `copilot-usage` RPC, which returns only the usage numbers.
 - The server saves only the usage numbers to `${XDG_STATE_HOME:-~/.local/state}/opencode-copilot-usage/usage.json`, readable only by you, so the TUI can display them. Several OpenCode windows can run at the same time without corrupting this file.
 - The last successful value stays on screen as long as you want it; being old does not make it wrong. If a refresh fails, the value is kept and marked `stale` with its age until the next refresh succeeds. If you disconnect GitHub Copilot, the value is cleared.
-- To keep the TUI and the desktop app from both reacting to the same session, the TUI writes a short-lived marker (valid for about 30 seconds, refreshed every 10 seconds) for the session it has open under `${XDG_STATE_HOME:-~/.local/state}/opencode-copilot-usage/`. The desktop command checks for that marker and does nothing when it exists.
 
 ## Requirements
 
@@ -203,7 +190,7 @@ To upgrade: pull the repository, run `npm install` and `npm run build`, make sur
 
 ## Messages you may see
 
-These warning toasts appear only when you run `/copilot-usage-refresh` in the TUI. In the desktop app, `/copilot-usage-chat` posts the equivalent text in the chat.
+These warning toasts appear only when you run `/copilot-usage-refresh` in the TUI.
 
 | Message | Meaning | What to do |
 | --- | --- | --- |
@@ -233,7 +220,7 @@ The desktop plugin shows problems in the pill and in the usage block:
 - If the desktop plugin shows `Failed to fetch quota`, check that `index.ts` is installed and run `opencode service restart` outside an active session.
 
 - If the footer and sidebar stay empty, or `/copilot-usage-refresh` reports that no usage snapshot is available, check that `index.ts` is installed next to `tui.ts`; the terminal UI depends on it to fetch the quota.
-- If `/copilot-usage-chat` or `/copilot-usage-refresh` is not recognized, check that `opencode plugin list` shows `copilot-usage` and that both `index.ts` and `tui.ts` exist in `~/.config/opencode/plugins/copilot-usage/`, then restart the service.
+- If `/copilot-usage-refresh` is not recognized, check that `opencode plugin list` shows `copilot-usage` and that both `index.ts` and `tui.ts` exist in `~/.config/opencode/plugins/copilot-usage/`, then restart the service.
 - If the footer or sidebar does not show the Copilot usage, run `/copilot-usage-display` to check the current mode, and check the OpenCode log for `Footer indicator unavailable`.
 - A `stale` marker means the latest refresh failed (or the server did not answer), so the value shown is the last one that worked. It does not appear just because the value is old. Run `/copilot-usage-refresh`; if it stays stale, see the messages above.
 - After updating the plugin, run `npm run build` again and restart OpenCode so it loads the new `dist/` output.

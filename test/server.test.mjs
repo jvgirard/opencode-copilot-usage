@@ -13,7 +13,7 @@ after(async () => {
 });
 
 async function setup(credential) {
-  const registered = { disposed: false, commands: [] };
+  const registered = { disposed: false, };
   const cleanup = await plugin.setup({
     integration: {
       connection: {
@@ -27,8 +27,6 @@ async function setup(credential) {
         return { dispose: async () => (registered.disposed = true) };
       },
     },
-    command: { transform: async (apply) => apply({ add: (command) => registered.commands.push(command) }) },
-    session: {},
   });
   return { ...registered, registered, cleanup };
 }

@@ -1,4 +1,4 @@
-import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -280,43 +280,6 @@ export function formatUsage(usage: CopilotUsage): string {
   return `${progressBar(used, quota)} ${displayNumber(percentage)}%\n${displayNumber(used)}/${quota} • ${displayNumber(remaining)} left`;
 }
 
-const TUI_DIR = join(STATE_DIR, "tui-sessions");
-const TUI_TTL_MS = 30_000;
-
-const markerPath = (sessionID: string) => join(TUI_DIR, sessionID.replace(/[^A-Za-z0-9_-]/g, "_"));
-
-export async function markTuiSession(sessionID: string): Promise<void> {
-  try {
-    await mkdir(TUI_DIR, { recursive: true });
-    await writeFile(markerPath(sessionID), String(Date.now()));
-  } catch {
-    // best effort
-  }
-}
-
-export async function isTuiSession(sessionID: string): Promise<boolean> {
-  try {
-    const info = await stat(markerPath(sessionID));
-    return Date.now() - info.mtimeMs < TUI_TTL_MS;
-  } catch {
-    return false;
-  }
-}
-
 export function formatUsageLine(usage: CopilotUsage): string {
   return `Copilot ${displayNumber(usage.percentage)}% • ${displayNumber(usage.used)}/${usage.quota} • ${displayNumber(usage.remaining)} left`;
-}
-
-const STALE_MARKER_MS = 24 * 60 * 60 * 1000;
-
-export async function cleanupStaleMarkers(): Promise<void> {
-  try {
-    for (const name of await readdir(TUI_DIR)) {
-      const file = join(TUI_DIR, name);
-      const info = await stat(file);
-      if (Date.now() - info.mtimeMs > STALE_MARKER_MS) await rm(file, { force: true });
-    }
-  } catch {
-    // best effort
-  }
 }
