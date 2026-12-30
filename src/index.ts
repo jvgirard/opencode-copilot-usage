@@ -91,6 +91,21 @@ export default Plugin.define({
       });
     }, REFRESH_REQUEST_POLL_MS);
 
+    // The desktop GUI cannot reach credentials, so it asks the server for the numbers only.
+    const rpc = await context.rpc.register(
+      {
+        id: "copilot-usage",
+        methods: {
+          usage: {
+            input: { type: "object", additionalProperties: false },
+            output: { type: "object" },
+          },
+        },
+        events: {},
+      },
+      { usage: async () => ({ ...(await refreshUsage()) }) },
+    );
+
     await context.command.transform((editor) => {
       editor.add({
         name: "copilot-usage-chat",
@@ -119,6 +134,7 @@ export default Plugin.define({
 
     return () => {
       clearInterval(requestTimer);
+      void rpc.dispose();
     };
   },
 });

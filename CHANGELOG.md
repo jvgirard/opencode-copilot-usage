@@ -2,6 +2,18 @@
 
 All notable changes to this project, newest first. Each version has a matching `v*` git tag.
 
+## 4.1.0 (2026-12-30)
+
+### Added
+
+- **Desktop composer pill (experimental):** shows `Copilot 68% • 6597 left` above the message box, with a menu holding the progress bar, `used/total` and a Refresh button. It refreshes after responses without posting anything in the conversation.
+- `/copilot-usage-refresh` in the desktop app.
+- A `copilot-usage` RPC on the server part, which returns only the usage numbers.
+
+### Upgrading
+
+Run `npm run build`, link the `gui` folder into `~/.config/opencode/plugins/` (see the README), then approve the plugin in the desktop app. OpenCode's GUI plugin API is experimental and may change.
+
 ## 4.0.1 (2026-12-30)
 
 ### Fixed

@@ -117,6 +117,18 @@ opencode plugin list
 
 Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested and did not load the plugin, so use the directory method above.
 
+## Desktop app: usage pill (experimental)
+
+The `gui` folder is an OpenCode Desktop plugin that shows the usage in a pill above the message box. Click it for the progress bar and a Refresh button. It needs the server part (`index.ts`) installed as described above. Link it into the plugins folder:
+
+```sh
+ln -s /absolute/path/to/opencode-copilot-usage/gui ~/.config/opencode/plugins/copilot-usage-gui
+```
+
+On first run the app asks you to enable it; it requests only `server-rpc`, to ask the server part for the numbers, and never sees your credential. It asks again whenever the files in `gui` change. You can turn it off in **Settings > Extensions > Plugins**.
+
+The GUI plugin API is experimental (contract `1.22`) and may change between OpenCode releases. The pill refreshes when it first appears, after a response (retrying while GitHub's counter has not changed yet), with the Refresh button and with `/copilot-usage-refresh`. `/copilot-usage-chat` still works.
+
 ## Upgrading to 4.0
 
 Version 4.0 changes how the plugin authenticates, and it is a breaking change:
