@@ -2,6 +2,32 @@
 
 All notable changes to this project, newest first. Each version has a matching `v*` git tag.
 
+## 4.2.0 (2026-12-30)
+
+The desktop GUI plugin is **experimental** and needs **OpenCode 2.6.4 or later** (tested with 2.7.0). The sidebar block is only visible with the Sidebar navigation layout (**Settings → Preferences → Navigation**).
+
+### Added (desktop app)
+
+- **Model costs:** `/copilot-usage-models`, or **Models** in the usage menu, lists Copilot models with their cost and switches the composer's model and thinking effort.
+- **Sidebar block** with the usage, at the bottom of the sidebar.
+- A notification when usage passes 75% and 90%.
+
+### Changed (desktop app)
+
+- The pill only appears with a `github-copilot` model, and responses from other providers no longer query GitHub.
+
+### Documentation
+
+- README section for the desktop app, with screenshots, a feature comparison between the TUI and the desktop app, and desktop troubleshooting.
+
+### Tests
+
+- New tests for model costs, the usage RPC and the desktop plugin (with a simulated host).
+
+### Upgrading
+
+Restart the desktop app and approve the changed plugin again.
+
 ## 4.1.0 (2026-12-30)
 
 ### Added

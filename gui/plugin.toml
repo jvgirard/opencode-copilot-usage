@@ -1,8 +1,11 @@
 #:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
 id = "copilot-usage"
 name = "Copilot usage"
-version = "4.1.0"
+version = "4.2.0"
 contract = "1.22"
 entry = "init.ts"
 description = "Shows your GitHub Copilot AI credits above the composer."
 capabilities = ["server-rpc"]
+
+[[stores]]
+name = "alerted"
