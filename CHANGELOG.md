@@ -2,6 +2,21 @@
 
 All notable changes to this project, newest first. Each version has a matching `v*` git tag.
 
+## 4.0.1 (2026-12-30)
+
+### Fixed
+
+- The usage now updates by itself after a Copilot response. GitHub's quota counter lags behind the response, so while the value stays unchanged the plugin asks again about 5, 15, 30, 60 and 120 seconds after the first refresh, then stops.
+- A finished execution also triggers the refresh, including in a session other than the one open in the TUI.
+
+### Changed
+
+- Built against `@opencode/plugin` 2.7.0, for OpenCode 2.7.0.
+
+### Upgrading
+
+Update OpenCode to 2.7.0, pull the repository, run `npm install` and `npm run build`, then restart the OpenCode service.
+
 ## 4.0.0 (2026-10-26)
 
 ### Breaking changes

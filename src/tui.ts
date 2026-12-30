@@ -20,6 +20,8 @@ const GITHUB_COPILOT_PREFIX = "github-copilot";
 const SNAPSHOT_WAIT_MS = 12_000;
 const SNAPSHOT_POLL_MS = 250;
 const FOOTER_POLL_MS = 15_000;
+// GitHub's quota counter lags behind the completed response, so retry while the value is unchanged.
+const POST_RESPONSE_RETRY_MS = [5_000, 15_000, 30_000, 60_000, 120_000];
 
 function latestAssistant(messages: readonly unknown[]): AssistantInfo | null {
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -201,6 +203,25 @@ export default Plugin.define({
 
     void refreshUsage();
 
+    let followUpTimers: ReturnType<typeof setTimeout>[] = [];
+    const usedOf = (snapshot: UsageSnapshot | null) => (snapshot?.state === "ready" ? snapshot.usage.used : null);
+    const refreshAfterResponse = async () => {
+      for (const timer of followUpTimers) clearTimeout(timer);
+      followUpTimers = [];
+      const before = usedOf(await readUsageSnapshot());
+      await refreshUsage();
+      if (usedOf(await readUsageSnapshot()) !== before) return;
+      const retry = (index: number) => {
+        if (index >= POST_RESPONSE_RETRY_MS.length) return;
+        const timer = setTimeout(async () => {
+          await refreshUsage();
+          if (usedOf(await readUsageSnapshot()) === before) retry(index + 1);
+        }, POST_RESPONSE_RETRY_MS[index] - (index > 0 ? POST_RESPONSE_RETRY_MS[index - 1] : 0));
+        followUpTimers.push(timer);
+      };
+      retry(0);
+    };
+
     const currentSessionID = (): string | null => {
       const route = context.ui.router.current() as { type?: string; sessionID?: string };
       return route.type === "session" && route.sessionID ? route.sessionID : null;
@@ -213,18 +234,28 @@ export default Plugin.define({
     heartbeat();
     const timer = setInterval(heartbeat, 10_000);
 
+    const isCopilotSession = async (sessionID: string): Promise<boolean> => {
+      if (context.ui.model.current()?.providerID?.startsWith(GITHUB_COPILOT_PREFIX)) return true;
+      try {
+        await Promise.race([
+          context.data.session.message.sync(sessionID),
+          new Promise((resolve) => setTimeout(resolve, 3_000)),
+        ]);
+        const assistant = latestAssistant(context.data.session.message.list(sessionID) ?? []);
+        return Boolean(assistant?.providerID?.startsWith(GITHUB_COPILOT_PREFIX));
+      } catch {
+        return false;
+      }
+    };
+
     const checkSession = async (sessionID: string) => {
-      if (sessionID !== currentSessionID()) return;
       const now = Date.now();
       if (inFlight.has(sessionID) || now - (recentlyTriggered.get(sessionID) ?? 0) < 1000) return;
       inFlight.add(sessionID);
       recentlyTriggered.set(sessionID, now);
 
       try {
-        await context.data.session.message.sync(sessionID);
-        const messages = context.data.session.message.list(sessionID) ?? [];
-        const assistant = latestAssistant(messages);
-        if (assistant?.providerID?.startsWith(GITHUB_COPILOT_PREFIX)) await refreshUsage();
+        if (await isCopilotSession(sessionID)) await refreshAfterResponse();
       } catch (error) {
         console.error("[copilot-usage] Failed to process idle session:", error);
       } finally {
@@ -234,6 +265,9 @@ export default Plugin.define({
 
     const stopStatus = context.data.on("session.status", (event) => {
       if (event.data.status.type === "idle") void checkSession(event.data.sessionID);
+    });
+    const stopSucceeded = context.data.on("session.execution.succeeded", (event) => {
+      void checkSession(event.data.sessionID);
     });
     const stopIdle = context.data.on("session.idle", (event) => {
       void checkSession(event.data.sessionID);
@@ -359,9 +393,11 @@ export default Plugin.define({
     return () => {
       clearInterval(timer);
       clearInterval(footerTimer);
+      for (const t of followUpTimers) clearTimeout(t);
       stopFooter();
       stopStatus();
       stopIdle();
+      stopSucceeded();
     };
   },
 });

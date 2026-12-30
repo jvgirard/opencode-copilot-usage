@@ -1,6 +1,6 @@
 {
   "name": "opencode-copilot-usage",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "OpenCode plugin that displays your GitHub Copilot AI credits quota after each conversation.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -38,7 +38,7 @@
     "node": ">=18"
   },
   "devDependencies": {
-    "@opencode/plugin": "2.1.1",
+    "@opencode/plugin": "2.7.0",
     "@types/node": "^20.10.6",
     "typescript": "^5.3.3"
   },
@@ -53,6 +53,6 @@
     }
   },
   "peerDependencies": {
-    "@opencode/plugin": "2.1.1"
+    "@opencode/plugin": "2.7.0"
   }
 }

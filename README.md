@@ -2,15 +2,15 @@
 
 Shows how much of your GitHub Copilot **AI credits** (formerly premium requests) you have used, directly inside OpenCode, without spending any model requests to look it up.
 
-A private, standalone derivative of [fgonzalezurriola/opencode-copilot-usage](https://github.com/fgonzalezurriola/opencode-copilot-usage), updated for OpenCode V2 (tested against `v2.1.1`). GitHub does not allow a private fork of a public repository, so this repository is a private copy rather than a fork-network member.
+A private, standalone derivative of [fgonzalezurriola/opencode-copilot-usage](https://github.com/fgonzalezurriola/opencode-copilot-usage), updated for OpenCode V2 (tested against `v2.7.0`). GitHub does not allow a private fork of a public repository, so this repository is a private copy rather than a fork-network member.
 
 ## What you get
 
 | Where | What it does | When it runs |
 | --- | --- | --- |
-| **Terminal UI (TUI)**: sidebar | Shows a "Copilot AI Credits" block in the side panel with the progress bar and `used/total • left`, colored by consumption. Visible with any model. | Loaded when the TUI opens, then refreshed after every Copilot response and with `/copilot-usage-refresh`. |
+| **Terminal UI (TUI)**: sidebar | Shows a "Copilot AI Credits" block in the side panel with the progress bar and `used/total • left`, colored by consumption. Visible with any model. | Loaded when the TUI opens, then refreshed after every Copilot response (see [How it works](#how-it-works)) and with `/copilot-usage-refresh`. |
 | **Terminal UI (TUI)**: model costs | Shows the current model's cost in the sidebar, and `/copilot-usage-models` lists every Copilot model with its cost and lets you switch the session model and thinking effort. | Sidebar: always, for the selected model. List: on demand, with `/copilot-usage-models`. |
-| **Terminal UI (TUI)**: footer | Keeps a one-line summary next to the model and cost in the prompt footer, only while a `github-copilot` model is selected. | Loaded when the TUI opens, then refreshed after every Copilot response and with `/copilot-usage-refresh`. |
+| **Terminal UI (TUI)**: footer | Keeps a one-line summary next to the model and cost in the prompt footer, only while a `github-copilot` model is selected. | Loaded when the TUI opens, then refreshed after every Copilot response (see [How it works](#how-it-works)) and with `/copilot-usage-refresh`. |
 | **Desktop app**: chat message | Posts a one-line summary in the session as an "Atualizações" entry; expand it for the full progress bar. | Only on demand, with `/copilot-usage-chat`. |
 
 None of these calls the model, so checking your usage never consumes AI credits itself.
@@ -123,7 +123,7 @@ Version 4.0 changes how the plugin authenticates, and it is a breaking change:
 
 - **Authentication.** Before 4.0 the plugin read the GitHub Copilot token from OpenCode's `auth.json`. It now uses the account you connected in OpenCode with `/connect`, through the OpenCode V2 credential system. Nothing to configure, but the connection must be an OAuth sign-in. If you connected differently, reconnect with `/connect`.
 - **Server part required.** OpenCode V2 exposes credentials only to server plugins, so the terminal UI no longer fetches the quota itself. It asks the server part, so `index.ts` must be installed next to `tui.ts` even if you only use the terminal UI. Without it the footer and sidebar stay empty.
-- **Refresh only on demand.** There is no background timer. The quota is fetched when the TUI opens, after each completed Copilot response and with `/copilot-usage-refresh`.
+- **Refresh only on demand.** There is no periodic timer. The quota is fetched when the TUI opens, after each completed Copilot response and with `/copilot-usage-refresh`.
 - **New behavior.** A value that fails to refresh is kept and marked `stale` with its age, and `/copilot-usage-refresh` shows a toast only on failure.
 
 To upgrade: pull the repository, run `npm install` and `npm run build`, make sure both `index.ts` and `tui.ts` exist in `~/.config/opencode/plugins/copilot-usage/` (see [Install](#install-from-this-private-repository)), then restart the OpenCode service.
@@ -132,14 +132,14 @@ To upgrade: pull the repository, run `npm install` and `npm run build`, make sur
 
 - The plugin uses the GitHub Copilot account you connected in OpenCode (`/connect`). It does not read OpenCode's `auth.json`, and you do not need to configure a token.
 - The quota comes from `https://api.github.com/copilot_internal/user`. Your credential is sent only to that GitHub endpoint and is never written to the repository, the OpenCode configuration or the files the plugin creates. Error logs never include credential details.
-- The quota is fetched only on demand, with no background timer: when the TUI opens, when OpenCode becomes idle after each completed Copilot response, on `/copilot-usage-refresh`, and on `/copilot-usage-chat` in the desktop app. OpenCode V2 exposes credentials only to server plugins, so the TUI asks the server part (`index.ts`) to fetch the quota; the terminal UI never handles your credential.
+- The quota is not polled periodically. It is fetched when the TUI opens, when OpenCode becomes idle after each completed Copilot response, on `/copilot-usage-refresh`, and on `/copilot-usage-chat` in the desktop app. GitHub's counter lags behind the response, so if the value has not changed after a response, the TUI asks again about 5, 15, 30, 60 and 120 seconds after the first refresh and stops as soon as it changes. OpenCode V2 exposes credentials only to server plugins, so the TUI asks the server part (`index.ts`) to fetch the quota; the terminal UI never handles your credential.
 - The server saves only the usage numbers to `${XDG_STATE_HOME:-~/.local/state}/opencode-copilot-usage/usage.json`, readable only by you, so the TUI can display them. Several OpenCode windows can run at the same time without corrupting this file.
 - The last successful value stays on screen as long as you want it; being old does not make it wrong. If a refresh fails, the value is kept and marked `stale` with its age until the next refresh succeeds. If you disconnect GitHub Copilot, the value is cleared.
 - To keep the TUI and the desktop app from both reacting to the same session, the TUI writes a short-lived marker (valid for about 30 seconds, refreshed every 10 seconds) for the session it has open under `${XDG_STATE_HOME:-~/.local/state}/opencode-copilot-usage/`. The desktop command checks for that marker and does nothing when it exists.
 
 ## Requirements
 
-- OpenCode V2, with GitHub Copilot connected through `/connect` (OAuth sign-in).
+- OpenCode V2 (tested with 2.7.0), with GitHub Copilot connected through `/connect` (OAuth sign-in).
 - Both plugin files installed, `index.ts` (server) and `tui.ts` (terminal UI); see [Install](#install-from-this-private-repository).
 - A Copilot plan that reports an AI credits quota. Plans with unlimited usage show nothing, because there is no quota to display.
 
