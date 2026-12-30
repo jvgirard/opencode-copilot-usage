@@ -2,6 +2,16 @@
 
 All notable changes to this project, newest first. Each version has a matching `v*` git tag.
 
+## 5.0.0 (2026-12-30)
+
+First public release. The plugin behaves the same as in 4.2.0, so there is nothing to migrate.
+
+### Changed
+
+- The README no longer describes the repository as private, and states that this is an unofficial community plugin that relies on an undocumented GitHub endpoint.
+- The package is now named `@jvgirard/opencode-copilot-usage` and can be installed from npm. The plugin id is unchanged, so saved settings are kept.
+- Added the copyright line for this project's changes to `LICENSE`, keeping the original one.
+
 ## 4.2.0 (2026-12-30)
 
 The desktop GUI plugin is **experimental** and needs **OpenCode 2.6.4 or later** (tested with 2.7.0). The sidebar block is only visible with the Sidebar navigation layout (**Settings → Preferences → Navigation**).

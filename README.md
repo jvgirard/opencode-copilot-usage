@@ -2,7 +2,7 @@
 
 Shows how much of your GitHub Copilot **AI credits** (formerly premium requests) you have used, directly inside OpenCode, without spending any model requests to look it up.
 
-A private, standalone derivative of [fgonzalezurriola/opencode-copilot-usage](https://github.com/fgonzalezurriola/opencode-copilot-usage), updated for OpenCode V2 (tested against `v2.7.0`). GitHub does not allow a private fork of a public repository, so this repository is a private copy rather than a fork-network member.
+A community plugin, not affiliated with or endorsed by GitHub or OpenCode. It is based on [fgonzalezurriola/opencode-copilot-usage](https://github.com/fgonzalezurriola/opencode-copilot-usage), updated for OpenCode V2 (tested against `v2.7.0`).
 
 ## What you can do
 
@@ -80,7 +80,21 @@ The change applies immediately and a toast confirms the mode. The choice is save
 | `/copilot-usage-models` | TUI and desktop app (GUI plugin) | Lists Copilot models with their cost in AI credits per 1M tokens, cheapest first. Selecting a model switches to it and asks for the thinking effort. | No |
 | `/copilot-usage-display` | TUI | Cycles where the usage is shown: `both` (default), `footer` or `sidebar`. A toast confirms the new mode. The choice is saved and survives restarts. | No |
 
-## Install from this private repository
+## Install
+
+### From npm
+
+Add the package to `plugins` in `opencode.json` or `opencode.jsonc`, then restart the OpenCode service. OpenCode loads both the server part and the terminal UI part:
+
+```json
+{
+  "plugins": ["@jvgirard/opencode-copilot-usage"]
+}
+```
+
+OpenCode Desktop also loads the experimental GUI plugin from this entry and asks you to approve it (see [Desktop app: experimental GUI plugin](#desktop-app-experimental-gui-plugin)). Use only one installation method at a time.
+
+### From source
 
 Clone the repository, install dependencies, and build:
 
@@ -119,7 +133,7 @@ opencode plugin list
 
 `opencode plugin list` should show `copilot-usage` with the `local` source.
 
-Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested and did not load the plugin, so use the directory method above.
+Adding the path of the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested and did not load the plugin, so use the directory method above.
 
 ## Desktop app: experimental GUI plugin
 
@@ -131,7 +145,7 @@ Adding the clone to `plugins` in `opencode.json` or `opencode.jsonc` was tested 
 
 ### Install
 
-The `gui` folder is the desktop plugin. It needs the server part (`index.ts`) installed as described in [Install](#install-from-this-private-repository). Link the folder into the plugins directory:
+The `gui` folder is the desktop plugin. If you installed from npm, skip the link below. From source, it needs the server part (`index.ts`) installed as described in [Install](#install). Link the folder into the plugins directory:
 
 ```sh
 ln -s /absolute/path/to/opencode-copilot-usage/gui ~/.config/opencode/plugins/copilot-usage-gui
@@ -172,12 +186,12 @@ Version 4.0 changes how the plugin authenticates, and it is a breaking change:
 - **Refresh only on demand.** There is no periodic timer. The quota is fetched when the TUI opens, after each completed Copilot response and with `/copilot-usage-refresh`.
 - **New behavior.** A value that fails to refresh is kept and marked `stale` with its age, and `/copilot-usage-refresh` shows a toast only on failure.
 
-To upgrade: pull the repository, run `npm install` and `npm run build`, make sure both `index.ts` and `tui.ts` exist in `~/.config/opencode/plugins/copilot-usage/` (see [Install](#install-from-this-private-repository)), then restart the OpenCode service.
+To upgrade: pull the repository, run `npm install` and `npm run build`, make sure both `index.ts` and `tui.ts` exist in `~/.config/opencode/plugins/copilot-usage/` (see [Install](#install)), then restart the OpenCode service.
 
 ## How it works
 
 - The plugin uses the GitHub Copilot account you connected in OpenCode (`/connect`). It does not read OpenCode's `auth.json`, and you do not need to configure a token.
-- The quota comes from `https://api.github.com/copilot_internal/user`. Your credential is sent only to that GitHub endpoint and is never written to the repository, the OpenCode configuration or the files the plugin creates. Error logs never include credential details.
+- The quota comes from `https://api.github.com/copilot_internal/user`, an internal GitHub endpoint that is not publicly documented and may change or stop working without notice. Your credential is sent only to that GitHub endpoint and is never written to the repository, the OpenCode configuration or the files the plugin creates. Error logs never include credential details.
 - The quota is not polled periodically. It is fetched when the TUI opens or the desktop plugin first appears, after each completed Copilot response, and on `/copilot-usage-refresh` or **Refresh**. GitHub's counter lags behind the response, so if the value has not changed after a response, the TUI and the desktop plugin ask again about 5, 15, 30, 60 and 120 seconds after the first refresh and stops as soon as it changes. OpenCode V2 exposes credentials only to server plugins, so the TUI asks the server part (`index.ts`) to fetch the quota; the terminal UI never handles your credential. The desktop plugin asks the same server part through the `copilot-usage` RPC, which returns only the usage numbers.
 - The server saves only the usage numbers to `${XDG_STATE_HOME:-~/.local/state}/opencode-copilot-usage/usage.json`, readable only by you, so the TUI can display them. Several OpenCode windows can run at the same time without corrupting this file.
 - The last successful value stays on screen as long as you want it; being old does not make it wrong. If a refresh fails, the value is kept and marked `stale` with its age until the next refresh succeeds. If you disconnect GitHub Copilot, the value is cleared.
@@ -185,7 +199,7 @@ To upgrade: pull the repository, run `npm install` and `npm run build`, make sur
 ## Requirements
 
 - OpenCode V2 (tested with 2.7.0; the experimental desktop GUI plugin needs 2.6.4 or later), with GitHub Copilot connected through `/connect` (OAuth sign-in).
-- Both plugin files installed, `index.ts` (server) and `tui.ts` (terminal UI); see [Install](#install-from-this-private-repository). The desktop pill and sidebar block also need the `gui` folder (see [Desktop app: experimental GUI plugin](#desktop-app-experimental-gui-plugin)).
+- Both plugin files installed, `index.ts` (server) and `tui.ts` (terminal UI); see [Install](#install). The desktop pill and sidebar block also need the `gui` folder (see [Desktop app: experimental GUI plugin](#desktop-app-experimental-gui-plugin)).
 - A Copilot plan that reports an AI credits quota. Plans with unlimited usage show nothing, because there is no quota to display.
 
 ## Messages you may see

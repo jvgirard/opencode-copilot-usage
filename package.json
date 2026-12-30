@@ -1,7 +1,10 @@
 {
-  "name": "opencode-copilot-usage",
-  "version": "4.2.0",
-  "description": "OpenCode plugin that displays your GitHub Copilot AI credits quota after each conversation.",
+  "name": "@jvgirard/opencode-copilot-usage",
+  "publishConfig": {
+    "access": "public"
+  },
+  "version": "5.0.0",
+  "description": "OpenCode plugin that displays your GitHub Copilot AI credits quota in the terminal UI and desktop app.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "type": "module",
@@ -24,6 +27,7 @@
     "type": "git",
     "url": "git+https://github.com/jvgirard/opencode-copilot-usage.git"
   },
+  "homepage": "https://github.com/jvgirard/opencode-copilot-usage#readme",
   "bugs": {
     "url": "https://github.com/jvgirard/opencode-copilot-usage/issues"
   },
@@ -39,7 +43,6 @@
     "node": ">=18"
   },
   "devDependencies": {
-    "@opencode/plugin": "2.7.0",
     "@types/node": "^20.10.6",
     "typescript": "^5.3.3"
   },
@@ -54,7 +57,7 @@
     },
     "./gui-experimental": "./gui/plugin.toml"
   },
-  "peerDependencies": {
+  "dependencies": {
     "@opencode/plugin": "2.7.0"
   }
 }
